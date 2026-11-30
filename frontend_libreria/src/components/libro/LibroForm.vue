@@ -13,15 +13,32 @@ import type { Autor } from '@/models/autor'
 interface Editorial {
   id: number
   nombre: string
+  ciudad?: string
+  pais?: string
+  direccion?: string
+  telefono?: string
+  correo?: string
 }
 
-const ENDPOINT = 'libros'
+interface NuevaCategoriaForm {
+  nombre: string
+  descripcion: string
+}
 
-const props = defineProps<{
-  libroEdit?: Libro | null
-}>()
+interface NuevoAutorForm {
+  nombre: string
+  apellido: string
+  nacionalidad: string
+}
 
-const emit = defineEmits(['saved', 'close'])
+interface NuevaEditorialForm {
+  nombre: string
+  ciudad: string
+  pais: string
+  direccion: string
+  telefono: string
+  correo: string
+}
 
 interface LibroFormState {
   id?: number
@@ -32,8 +49,16 @@ interface LibroFormState {
   stock: number
   categoriaId?: number
   autorId?: number
-  editorialIds: number[]
+  editorialesIds: number[]
 }
+
+const ENDPOINT = 'libros'
+
+const props = defineProps<{
+  libroEdit?: Libro | null
+}>()
+
+const emit = defineEmits(['saved', 'close'])
 
 const form = ref<LibroFormState>({
   titulo: '',
@@ -43,7 +68,7 @@ const form = ref<LibroFormState>({
   stock: 0,
   categoriaId: undefined,
   autorId: undefined,
-  editorialIds: [],
+  editorialesIds: [],
 })
 
 const categorias = ref<Categoria[]>([])
@@ -53,12 +78,262 @@ const previewError = ref(false)
 const loading = ref(false)
 const errorMessage = ref<string | null>(null)
 
+// --- Estado Categoría ---
+const modoCrearCategoria = ref(false)
+const guardandoCategoria = ref(false)
+const errorCategoria = ref<string | null>(null)
+const nuevaCategoria = ref<NuevaCategoriaForm>({
+  nombre: '',
+  descripcion: '',
+})
+
+// --- Estado Autor ---
+const modoCrearAutor = ref(false)
+const guardandoAutor = ref(false)
+const errorAutor = ref<string | null>(null)
+const nuevoAutor = ref<NuevoAutorForm>({
+  nombre: '',
+  apellido: '',
+  nacionalidad: '',
+})
+
+// --- Estado Editorial ---
+const modoCrearEditorial = ref(false)
+const guardandoEditorial = ref(false)
+const errorEditorial = ref<string | null>(null)
+const nuevaEditorial = ref<NuevaEditorialForm>({
+  nombre: '',
+  ciudad: '',
+  pais: '',
+  direccion: '',
+  telefono: '',
+  correo: '',
+})
+
 watch(
   () => form.value.portada,
   () => {
     previewError.value = false
   },
 )
+
+function obtenerMensajeError(error: unknown, fallback: string): string {
+  const axiosError = error as { response?: { data?: { message?: string | string[] } } }
+  const msg = axiosError?.response?.data?.message
+  if (Array.isArray(msg)) return msg.join(', ')
+  if (typeof msg === 'string') return msg
+  return fallback
+}
+
+function extraerLista<T>(data: unknown): T[] {
+  if (Array.isArray(data)) return data as T[]
+  if (data && typeof data === 'object' && 'data' in data) {
+    const inner = (data as { data?: unknown }).data
+    if (Array.isArray(inner)) return inner as T[]
+  }
+  return []
+}
+
+function extraerRegistroCreado<T>(data: unknown): T | null {
+  if (!data || typeof data !== 'object') return null
+  if ('id' in data) return data as T
+  if ('data' in data && (data as { data?: unknown }).data) {
+    return (data as { data: T }).data
+  }
+  return null
+}
+
+function resetearSubformularios() {
+  modoCrearCategoria.value = false
+  modoCrearAutor.value = false
+  modoCrearEditorial.value = false
+
+  errorCategoria.value = null
+  errorAutor.value = null
+  errorEditorial.value = null
+
+  nuevaCategoria.value = { nombre: '', descripcion: '' }
+  nuevoAutor.value = { nombre: '', apellido: '', nacionalidad: '' }
+  nuevaEditorial.value = {
+    nombre: '',
+    ciudad: '',
+    pais: '',
+    direccion: '',
+    telefono: '',
+    correo: '',
+  }
+}
+
+// --- Categoría ---
+function alternarModoCrearCategoria() {
+  errorCategoria.value = null
+  modoCrearCategoria.value = !modoCrearCategoria.value
+  if (!modoCrearCategoria.value) {
+    nuevaCategoria.value = { nombre: '', descripcion: '' }
+  }
+}
+
+async function crearCategoriaEnLibro() {
+  const nombre = nuevaCategoria.value.nombre.trim()
+  const descripcion = nuevaCategoria.value.descripcion.trim()
+
+  if (!nombre) {
+    errorCategoria.value = 'El nombre de la categoría es obligatorio.'
+    return
+  }
+
+  try {
+    guardandoCategoria.value = true
+    errorCategoria.value = null
+
+    const res = await http.post('categorias', {
+      nombre,
+      descripcion: descripcion || undefined,
+    })
+
+    const creada = extraerRegistroCreado<Categoria>(res.data)
+    if (creada && typeof creada.id === 'number') {
+      categorias.value = [...categorias.value, creada]
+      form.value.categoriaId = creada.id
+    } else {
+      await cargarCatalogos()
+    }
+
+    nuevaCategoria.value = { nombre: '', descripcion: '' }
+    modoCrearCategoria.value = false
+  } catch (error: unknown) {
+    console.error('Error al crear categoría:', error)
+    errorCategoria.value = obtenerMensajeError(error, 'No se pudo guardar la categoría.')
+  } finally {
+    guardandoCategoria.value = false
+  }
+}
+
+// --- Autor ---
+function alternarModoCrearAutor() {
+  errorAutor.value = null
+  modoCrearAutor.value = !modoCrearAutor.value
+  if (!modoCrearAutor.value) {
+    nuevoAutor.value = { nombre: '', apellido: '', nacionalidad: '' }
+  }
+}
+
+async function crearAutorEnLibro() {
+  const nombre = nuevoAutor.value.nombre.trim()
+  const apellido = nuevoAutor.value.apellido.trim()
+  const nacionalidad = nuevoAutor.value.nacionalidad.trim()
+
+  if (!nombre || !apellido) {
+    errorAutor.value = 'Nombre y apellido son obligatorios para crear el autor.'
+    return
+  }
+
+  try {
+    guardandoAutor.value = true
+    errorAutor.value = null
+
+    const res = await http.post('autores', {
+      nombre,
+      apellido,
+      nacionalidad: nacionalidad || undefined,
+    })
+
+    const creado = extraerRegistroCreado<Autor>(res.data)
+    if (creado && typeof creado.id === 'number') {
+      autores.value = [...autores.value, creado]
+      form.value.autorId = creado.id
+    } else {
+      await cargarCatalogos()
+    }
+
+    nuevoAutor.value = { nombre: '', apellido: '', nacionalidad: '' }
+    modoCrearAutor.value = false
+  } catch (error: unknown) {
+    console.error('Error al crear autor:', error)
+    errorAutor.value = obtenerMensajeError(error, 'No se pudo guardar el autor.')
+  } finally {
+    guardandoAutor.value = false
+  }
+}
+
+// --- Editorial ---
+function alternarModoCrearEditorial() {
+  errorEditorial.value = null
+  modoCrearEditorial.value = !modoCrearEditorial.value
+  if (!modoCrearEditorial.value) {
+    nuevaEditorial.value = {
+      nombre: '',
+      ciudad: '',
+      pais: '',
+      direccion: '',
+      telefono: '',
+      correo: '',
+    }
+  }
+}
+
+function esCorreoValido(correo: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)
+}
+
+async function crearEditorialEnLibro() {
+  const nombre = nuevaEditorial.value.nombre.trim()
+  const ciudad = nuevaEditorial.value.ciudad.trim()
+  const pais = nuevaEditorial.value.pais.trim()
+  const direccion = nuevaEditorial.value.direccion.trim()
+  const telefono = nuevaEditorial.value.telefono.trim()
+  const correo = nuevaEditorial.value.correo.trim()
+
+  if (!nombre || !ciudad || !pais || !direccion || !telefono || !correo) {
+    errorEditorial.value =
+      'Completa todos los campos obligatorios de la editorial (nombre, ciudad, país, dirección, teléfono y correo).'
+    return
+  }
+
+  if (!esCorreoValido(correo)) {
+    errorEditorial.value = 'Ingresa un correo electrónico válido para la editorial.'
+    return
+  }
+
+  try {
+    guardandoEditorial.value = true
+    errorEditorial.value = null
+
+    const res = await http.post('editoriales', {
+      nombre,
+      ciudad,
+      pais,
+      direccion,
+      telefono,
+      correo,
+    })
+
+    const creada = extraerRegistroCreado<Editorial>(res.data)
+    if (creada && typeof creada.id === 'number') {
+      editoriales.value = [...editoriales.value, creada]
+      if (!form.value.editorialesIds.includes(creada.id)) {
+        form.value.editorialesIds = [...form.value.editorialesIds, creada.id]
+      }
+    } else {
+      await cargarCatalogos()
+    }
+
+    nuevaEditorial.value = {
+      nombre: '',
+      ciudad: '',
+      pais: '',
+      direccion: '',
+      telefono: '',
+      correo: '',
+    }
+    modoCrearEditorial.value = false
+  } catch (error: unknown) {
+    console.error('Error al crear editorial:', error)
+    errorEditorial.value = obtenerMensajeError(error, 'No se pudo guardar la editorial.')
+  } finally {
+    guardandoEditorial.value = false
+  }
+}
 
 async function cargarCatalogos() {
   try {
@@ -67,25 +342,28 @@ async function cargarCatalogos() {
       http.get('autores'),
       http.get('editoriales'),
     ])
-    categorias.value = Array.isArray(resCategorias.data)
-      ? resCategorias.data
-      : resCategorias.data?.data || []
-    autores.value = Array.isArray(resAutores.data) ? resAutores.data : resAutores.data?.data || []
-    editoriales.value = Array.isArray(resEditoriales.data)
-      ? resEditoriales.data
-      : resEditoriales.data?.data || []
+    categorias.value = extraerLista<Categoria>(resCategorias.data)
+    autores.value = extraerLista<Autor>(resAutores.data)
+    editoriales.value = extraerLista<Editorial>(resEditoriales.data)
   } catch (error) {
     console.error('Error al cargar catálogos:', error)
   }
 }
 
 function extraerEditorialIds(
-  libro: Libro & { editoriales?: Array<Editorial | number>; editorialIds?: number[] },
+  libro: Libro & {
+    editoriales?: Array<Editorial | number>
+    editorialesIds?: number[]
+    editorialIds?: number[]
+  },
 ): number[] {
   if (Array.isArray(libro.editoriales)) {
     return libro.editoriales
       .map((ed) => (typeof ed === 'number' ? ed : ed.id))
       .filter((id): id is number => typeof id === 'number')
+  }
+  if (Array.isArray(libro.editorialesIds)) {
+    return libro.editorialesIds.filter((id): id is number => typeof id === 'number')
   }
   if (Array.isArray(libro.editorialIds)) {
     return libro.editorialIds.filter((id): id is number => typeof id === 'number')
@@ -97,9 +375,13 @@ watch(
   () => props.libroEdit,
   (newVal) => {
     previewError.value = false
+    errorMessage.value = null
+    resetearSubformularios()
+
     if (newVal) {
       const libroConEditoriales = newVal as Libro & {
         editoriales?: Array<Editorial | number>
+        editorialesIds?: number[]
         editorialIds?: number[]
       }
       form.value = {
@@ -111,7 +393,7 @@ watch(
         stock: Number(newVal.stock ?? 0),
         categoriaId: newVal.categoria?.id ?? newVal.categoriaId,
         autorId: newVal.autor?.id ?? newVal.autorId,
-        editorialIds: extraerEditorialIds(libroConEditoriales),
+        editorialesIds: extraerEditorialIds(libroConEditoriales),
       }
     } else {
       form.value = {
@@ -122,7 +404,7 @@ watch(
         stock: 0,
         categoriaId: undefined,
         autorId: undefined,
-        editorialIds: [],
+        editorialesIds: [],
       }
     }
   },
@@ -138,16 +420,23 @@ async function guardar() {
     loading.value = true
     errorMessage.value = null
 
+    if (modoCrearCategoria.value || modoCrearAutor.value || modoCrearEditorial.value) {
+      errorMessage.value = 'Guarda o cancela los subformularios abiertos antes de guardar el libro.'
+      return
+    }
+
     const portadaLimpia = form.value.portada.trim()
+    const editorialesIds = form.value.editorialesIds.map((id) => Number(id))
+
     const payload = {
       titulo: form.value.titulo.trim(),
       isbn: form.value.isbn.trim(),
       portada: portadaLimpia || undefined,
       precio: Number(form.value.precio ?? 0),
       stock: Number(form.value.stock ?? 0),
-      categoriaId: Number(form.value.categoriaId),
-      autorId: Number(form.value.autorId),
-      editorialIds: form.value.editorialIds.map((id) => Number(id)),
+      categoriaId: form.value.categoriaId ? Number(form.value.categoriaId) : undefined,
+      autorId: form.value.autorId ? Number(form.value.autorId) : undefined,
+      editorialesIds,
     }
 
     if (form.value.id) {
@@ -159,13 +448,10 @@ async function guardar() {
     emit('saved')
   } catch (error: unknown) {
     console.error('Error al guardar el libro:', error)
-    const axiosError = error as { response?: { data?: { message?: string | string[] } } }
-    const msg = axiosError?.response?.data?.message
-    errorMessage.value = Array.isArray(msg)
-      ? msg.join(', ')
-      : typeof msg === 'string'
-        ? msg
-        : 'Ocurrió un error al intentar guardar el libro.'
+    errorMessage.value = obtenerMensajeError(
+      error,
+      'Ocurrió un error al intentar guardar el libro.',
+    )
   } finally {
     loading.value = false
   }
@@ -245,44 +531,195 @@ async function guardar() {
 
     <!-- Categoría -->
     <div class="field mb-3">
-      <label for="categoria" class="form-label fw-bold">Categoría</label>
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <label for="categoria" class="form-label fw-bold mb-0">Categoría</label>
+        <Button
+          type="button"
+          :label="modoCrearCategoria ? 'Escoger categoría existente' : '+ Nueva categoría'"
+          size="small"
+          text
+          @click="alternarModoCrearCategoria"
+        />
+      </div>
+
       <Select
+        v-if="!modoCrearCategoria"
         id="categoria"
         v-model="form.categoriaId"
         :options="categorias"
         optionLabel="nombre"
         optionValue="id"
         placeholder="Seleccione una categoría"
+        filter
         class="w-100"
         required
       />
+
+      <div v-else class="p-3 border rounded bg-light">
+        <div v-if="errorCategoria" class="alert alert-danger py-2 px-3 mb-2 small" role="alert">
+          {{ errorCategoria }}
+        </div>
+
+        <div class="row g-2">
+          <div class="col-md-6">
+            <label class="form-label small fw-bold mb-1">Nombre *</label>
+            <InputText
+              v-model="nuevaCategoria.nombre"
+              maxlength="100"
+              placeholder="Ej. Ficción"
+              class="w-100"
+            />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-bold mb-1">Descripción (opcional)</label>
+            <InputText
+              v-model="nuevaCategoria.descripcion"
+              maxlength="255"
+              placeholder="Breve descripción"
+              class="w-100"
+            />
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2 mt-3">
+          <Button
+            type="button"
+            label="Cancelar"
+            size="small"
+            severity="secondary"
+            text
+            @click="alternarModoCrearCategoria"
+          />
+          <Button
+            type="button"
+            label="Guardar categoría"
+            icon="pi pi-check"
+            size="small"
+            severity="info"
+            :loading="guardandoCategoria"
+            @click="crearCategoriaEnLibro"
+          />
+        </div>
+      </div>
     </div>
 
     <!-- Autor -->
     <div class="field mb-3">
-      <label for="autor" class="form-label fw-bold">Autor</label>
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <label for="autor" class="form-label fw-bold mb-0">Autor</label>
+        <Button
+          type="button"
+          :label="modoCrearAutor ? 'Escoger autor existente' : '+ Nuevo autor'"
+          size="small"
+          text
+          @click="alternarModoCrearAutor"
+        />
+      </div>
+
       <Select
+        v-if="!modoCrearAutor"
         id="autor"
         v-model="form.autorId"
         :options="autores"
         optionLabel="nombre"
         optionValue="id"
         placeholder="Seleccione un autor"
+        filter
         class="w-100"
         required
       >
         <template #option="slotProps">
           <div>{{ slotProps.option.nombre }} {{ slotProps.option.apellido }}</div>
         </template>
+        <template #value="slotProps">
+          <div v-if="slotProps.value">
+            {{
+              (() => {
+                const encontrado = autores.find((a) => a.id === slotProps.value)
+                return encontrado
+                  ? `${encontrado.nombre} ${encontrado.apellido ?? ''}`.trim()
+                  : slotProps.value
+              })()
+            }}
+          </div>
+          <span v-else>{{ slotProps.placeholder }}</span>
+        </template>
       </Select>
+
+      <div v-else class="p-3 border rounded bg-light">
+        <div v-if="errorAutor" class="alert alert-danger py-2 px-3 mb-2 small" role="alert">
+          {{ errorAutor }}
+        </div>
+
+        <div class="row g-2">
+          <div class="col-md-4">
+            <label class="form-label small fw-bold mb-1">Nombre *</label>
+            <InputText
+              v-model="nuevoAutor.nombre"
+              maxlength="100"
+              placeholder="Ej. Gabriel"
+              class="w-100"
+            />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-bold mb-1">Apellido *</label>
+            <InputText
+              v-model="nuevoAutor.apellido"
+              maxlength="100"
+              placeholder="Ej. García Márquez"
+              class="w-100"
+            />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-bold mb-1">Nacionalidad</label>
+            <InputText
+              v-model="nuevoAutor.nacionalidad"
+              maxlength="50"
+              placeholder="Ej. Colombiana"
+              class="w-100"
+            />
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2 mt-3">
+          <Button
+            type="button"
+            label="Cancelar"
+            size="small"
+            severity="secondary"
+            text
+            @click="alternarModoCrearAutor"
+          />
+          <Button
+            type="button"
+            label="Guardar autor"
+            icon="pi pi-check"
+            size="small"
+            severity="info"
+            :loading="guardandoAutor"
+            @click="crearAutorEnLibro"
+          />
+        </div>
+      </div>
     </div>
 
-    <!-- Editoriales (relación muchos a muchos) -->
+    <!-- Editoriales -->
     <div class="field mb-3">
-      <label for="editoriales" class="form-label fw-bold">Editoriales</label>
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <label for="editoriales" class="form-label fw-bold mb-0">Editoriales</label>
+        <Button
+          type="button"
+          :label="modoCrearEditorial ? 'Escoger editoriales existentes' : '+ Nueva editorial'"
+          size="small"
+          text
+          @click="alternarModoCrearEditorial"
+        />
+      </div>
+
       <MultiSelect
+        v-if="!modoCrearEditorial"
         id="editoriales"
-        v-model="form.editorialIds"
+        v-model="form.editorialesIds"
         :options="editoriales"
         optionLabel="nombre"
         optionValue="id"
@@ -290,6 +727,92 @@ async function guardar() {
         display="chip"
         class="w-100"
       />
+
+      <div v-else class="p-3 border rounded bg-light">
+        <div v-if="errorEditorial" class="alert alert-danger py-2 px-3 mb-2 small" role="alert">
+          {{ errorEditorial }}
+        </div>
+
+        <div class="row g-2">
+          <div class="col-md-6">
+            <label class="form-label small fw-bold mb-1">Nombre *</label>
+            <InputText
+              v-model="nuevaEditorial.nombre"
+              maxlength="120"
+              placeholder="Ej. Editorial Planeta"
+              class="w-100"
+            />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-bold mb-1">Correo electrónico *</label>
+            <InputText
+              v-model="nuevaEditorial.correo"
+              type="email"
+              maxlength="120"
+              placeholder="Ej. contacto@editorialplaneta.com"
+              class="w-100"
+            />
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label small fw-bold mb-1">Ciudad *</label>
+            <InputText
+              v-model="nuevaEditorial.ciudad"
+              maxlength="80"
+              placeholder="Ej. Barcelona"
+              class="w-100"
+            />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-bold mb-1">País *</label>
+            <InputText
+              v-model="nuevaEditorial.pais"
+              maxlength="80"
+              placeholder="Ej. España"
+              class="w-100"
+            />
+          </div>
+
+          <div class="col-md-7">
+            <label class="form-label small fw-bold mb-1">Dirección *</label>
+            <InputText
+              v-model="nuevaEditorial.direccion"
+              maxlength="200"
+              placeholder="Ej. Av. Diagonal 662-664"
+              class="w-100"
+            />
+          </div>
+          <div class="col-md-5">
+            <label class="form-label small fw-bold mb-1">Teléfono *</label>
+            <InputText
+              v-model="nuevaEditorial.telefono"
+              maxlength="30"
+              placeholder="Ej. +34 934 928 000"
+              class="w-100"
+            />
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2 mt-3">
+          <Button
+            type="button"
+            label="Cancelar"
+            size="small"
+            severity="secondary"
+            text
+            @click="alternarModoCrearEditorial"
+          />
+          <Button
+            type="button"
+            label="Guardar editorial"
+            icon="pi pi-check"
+            size="small"
+            severity="info"
+            :loading="guardandoEditorial"
+            @click="crearEditorialEnLibro"
+          />
+        </div>
+      </div>
     </div>
 
     <!-- Botones de Acción -->
@@ -305,3 +828,211 @@ async function guardar() {
     </div>
   </form>
 </template>
+
+<style scoped>
+/* Contenedor general del formulario */
+.p-fluid {
+  color: #2b2126;
+}
+
+/* Etiquetas y textos descriptivos */
+.form-label,
+:deep(label) {
+  color: #8f4683;
+  font-weight: 600;
+}
+
+:deep(small),
+.text-muted {
+  color: #75626b !important;
+}
+
+/* Tarjetas de subformularios inline (Categoría, Autor, Editorial) */
+.subform-card {
+  background-color: #805772;
+  border: 1px solid #e3d5dd;
+  border-radius: 10px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.subform-card:focus-within {
+  border-color: #8c5872;
+  box-shadow: 0 4px 14px rgba(83, 42, 62, 0.08);
+}
+
+/* Campos de texto y números (InputText / InputNumber) */
+:deep(.p-inputtext),
+:deep(.p-inputnumber-input) {
+  background-color: #ffffff;
+  color: #2b2126;
+  border: 1px solid #d5c6ce;
+  border-radius: 8px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+
+:deep(.p-inputtext::placeholder),
+:deep(.p-inputnumber-input::placeholder) {
+  color: #9b8791;
+}
+
+:deep(.p-inputtext:hover),
+:deep(.p-inputnumber:not(.p-disabled):hover .p-inputnumber-input) {
+  border-color: #8c5872;
+}
+
+:deep(.p-inputtext:focus),
+:deep(.p-inputnumber-input:focus) {
+  border-color: #532a3e;
+  box-shadow: 0 0 0 0.18rem rgba(83, 42, 62, 0.18);
+  outline: none;
+}
+
+/* Selectores (Select y MultiSelect) */
+:deep(.p-select),
+:deep(.p-multiselect) {
+  background-color: #ffffff;
+  color: #2b2126;
+  border: 1px solid #d5c6ce;
+  border-radius: 8px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+:deep(.p-select:not(.p-disabled):hover),
+:deep(.p-multiselect:not(.p-disabled):hover) {
+  border-color: #8c5872;
+}
+
+:deep(.p-select.p-focus),
+:deep(.p-multiselect.p-focus),
+:deep(.p-select.p-open),
+:deep(.p-multiselect.p-open) {
+  border-color: #532a3e;
+  box-shadow: 0 0 0 0.18rem rgba(83, 42, 62, 0.18);
+}
+
+:deep(.p-select-label),
+:deep(.p-multiselect-label) {
+  color: #2b2126;
+}
+
+:deep(.p-select-label.p-placeholder),
+:deep(.p-multiselect-label.p-placeholder) {
+  color: #9b8791;
+}
+
+:deep(.p-select-dropdown),
+:deep(.p-multiselect-dropdown) {
+  color: #532a3e;
+}
+
+/* Chips seleccionados dentro de MultiSelect */
+:deep(.p-multiselect-chip) {
+  background-color: #f3e8ee;
+  color: #4a2538;
+  border: 1px solid #dfc9d5;
+  border-radius: 6px;
+}
+
+:deep(.p-multiselect-chip .p-chip-remove-icon) {
+  color: #532a3e;
+}
+
+:deep(.p-multiselect-chip .p-chip-remove-icon:hover) {
+  color: #2d1420;
+}
+
+/* Menús desplegables / popups de Select y MultiSelect */
+:deep(.p-select-overlay),
+:deep(.p-multiselect-overlay) {
+  background-color: #ffffff;
+  color: #2b2126;
+  border: 1px solid #dfd0d8;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px rgba(45, 20, 32, 0.14);
+}
+
+:deep(.p-select-header),
+:deep(.p-multiselect-header) {
+  background-color: #faf7f9;
+  border-bottom: 1px solid #eadde4;
+  color: #3d2230;
+}
+
+:deep(.p-select-option),
+:deep(.p-multiselect-option) {
+  color: #2b2126;
+  border-radius: 6px;
+  margin: 2px 6px;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+:deep(.p-select-option:not(.p-disabled):hover),
+:deep(.p-multiselect-option:not(.p-disabled):hover) {
+  background-color: #f5ebf0;
+  color: #4a2538;
+}
+
+:deep(.p-select-option.p-select-option-selected),
+:deep(.p-multiselect-option.p-multiselect-option-selected) {
+  background-color: #532a3e;
+  color: #ffffff;
+}
+
+:deep(.p-select-option.p-select-option-selected.p-focus),
+:deep(.p-multiselect-option.p-multiselect-option-selected.p-focus) {
+  background-color: #411e2f;
+  color: #ffffff;
+}
+
+:deep(.p-checkbox-checked .p-checkbox-box) {
+  background-color: #532a3e;
+  border-color: #532a3e;
+}
+
+/* Botones de acción y enlaces de subformulario */
+:deep(.p-button.p-button-text) {
+  color: #ffffff;
+}
+
+:deep(.p-button.p-button-text:not(:disabled):hover) {
+  background-color: #f5ebf0;
+  color: #3b1b2b;
+}
+
+:deep(.p-button.p-button-info) {
+  background-color: #532a3e;
+  border-color: #532a3e;
+  color: #ffffff;
+}
+
+:deep(.p-button.p-button-info:not(:disabled):hover) {
+  background-color: #3e1d2d;
+  border-color: #3e1d2d;
+}
+
+:deep(.p-button.p-button-success) {
+  background-color: #4a2538;
+  border-color: #4a2538;
+  color: #ffffff;
+}
+
+:deep(.p-button.p-button-success:not(:disabled):hover) {
+  background-color: #351827;
+  border-color: #351827;
+}
+
+/* Vista previa de portada */
+img.rounded.border {
+  border-color: #d8c7d0 !important;
+  background-color: #faf7f9;
+}
+</style>

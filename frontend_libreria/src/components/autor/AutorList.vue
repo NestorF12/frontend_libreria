@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import http from '@/plugins/axios'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
+import Select from 'primevue/select'
 import type { Autor } from '@/models/autor'
 import { useAuthStore } from '@/stores/index'
-import { useBuscador } from '@/composables/useBuscador'
 
 const ENDPOINT = 'autores'
 const autores = ref<Autor[]>([])
@@ -14,11 +14,58 @@ const loading = ref<boolean>(true)
 const errorMessage = ref<string | null>(null)
 const authStore = useAuthStore()
 
-const {
-  termino: buscarAutor,
-  itemsFiltrados: autoresFiltrados,
-  limpiarBusqueda: limpiarAutor,
-} = useBuscador(autores, (autor) => [autor.nombre, autor.apellido, autor.nacionalidad])
+// Por defecto en 'Italiana' (puedes cambiar a 'Todas' o elegir otra en el select)
+const nacionalidadSeleccionada = ref<string>('Italiana')
+const buscarAutor = ref<string>('')
+
+const opcionesNacionalidad = computed<string[]>(() => {
+  const base = ['Italiana', 'Boliviana', 'Argentina', 'Colombiana', 'Española', 'Peruana']
+  const desdeAutores = autores.value
+    .map((a) => (a.nacionalidad ?? '').trim())
+    .filter((nac): nac is string => nac.length > 0)
+
+  const unicos = new Set<string>(['Todas', ...base, ...desdeAutores])
+  return Array.from(unicos)
+})
+
+// 1. Filtra primero por nacionalidad (ej. solo autores italianos)
+const autoresPorNacionalidad = computed<Autor[]>(() => {
+  const nac = nacionalidadSeleccionada.value.trim().toLowerCase()
+  if (!nac || nac === 'todas') return autores.value
+
+  return autores.value.filter((autor) => (autor.nacionalidad ?? '').trim().toLowerCase() === nac)
+})
+
+// 2. Busca únicamente dentro de los autores ya filtrados por nacionalidad
+const autoresFiltrados = computed<Autor[]>(() => {
+  const consulta = buscarAutor.value.trim().toLowerCase()
+  if (!consulta) return autoresPorNacionalidad.value
+
+  return autoresPorNacionalidad.value.filter((autor) => {
+    const nombre = (autor.nombre ?? '').toLowerCase()
+    const apellido = (autor.apellido ?? '').toLowerCase()
+    const nombreCompleto = `${nombre} ${apellido}`.trim()
+    return nombreCompleto.includes(consulta)
+  })
+})
+
+// 3. Detecta cuando se busca un nombre/apellido que no existe en esa nacionalidad
+const autorNoEncontrado = computed<boolean>(() => {
+  return buscarAutor.value.trim().length > 0 && autoresFiltrados.value.length === 0
+})
+
+function limpiarBusqueda() {
+  buscarAutor.value = ''
+}
+
+function resetearFiltros() {
+  nacionalidadSeleccionada.value = 'Todas'
+  buscarAutor.value = ''
+}
+
+watch(nacionalidadSeleccionada, () => {
+  buscarAutor.value = ''
+})
 
 async function obtenerLista() {
   try {
@@ -81,40 +128,69 @@ defineExpose({ obtenerLista })
         />
       </div>
 
-      <!-- Barra de búsqueda de autores -->
+      <!-- Barra de filtro por nacionalidad y buscador acotado -->
       <div
         class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-4 py-3 border-bottom search-bar-box"
       >
-        <div class="d-flex gap-2 flex-grow-1" style="max-width: 460px">
-          <InputText
-            v-model="buscarAutor"
-            placeholder="Buscar autor por nombre, apellido o nacionalidad..."
-            class="w-100"
+        <div class="d-flex flex-wrap gap-2 flex-grow-1 align-items-center">
+          <Select
+            v-model="nacionalidadSeleccionada"
+            :options="opcionesNacionalidad"
+            filter
+            placeholder="Nacionalidad"
+            class="filtro-nacionalidad"
           />
+
+          <div class="d-flex gap-2 flex-grow-1" style="max-width: 420px">
+            <InputText
+              v-model="buscarAutor"
+              :placeholder="`Buscar autor (${nacionalidadSeleccionada}) por nombre o apellido...`"
+              class="w-100"
+            />
+            <Button
+              v-if="buscarAutor"
+              icon="pi pi-times"
+              severity="secondary"
+              outlined
+              aria-label="Limpiar búsqueda"
+              @click="limpiarBusqueda"
+            />
+          </div>
+
           <Button
-            v-if="buscarAutor"
-            icon="pi pi-times"
-            severity="secondary"
-            outlined
-            aria-label="Limpiar búsqueda"
-            @click="limpiarAutor"
+            v-if="nacionalidadSeleccionada !== 'Todas' || buscarAutor"
+            label="Mostrar todos"
+            icon="pi pi-filter-slash"
+            size="small"
+            text
+            class="btn-reset-filter"
+            @click="resetearFiltros"
           />
         </div>
 
         <small class="text-muted">
           Mostrando <strong>{{ autoresFiltrados.length }}</strong> de
-          <strong>{{ autores.length }}</strong> autor(es)
+          <strong>{{ autoresPorNacionalidad.length }}</strong>
+          {{ nacionalidadSeleccionada !== 'Todas' ? `(${nacionalidadSeleccionada})` : 'autor(es)' }}
         </small>
       </div>
 
       <div class="card-body px-0 pb-0">
+        <div
+          v-if="autorNoEncontrado"
+          class="alert alert-warning mx-4 mt-3 mb-0 py-2 px-3"
+          role="alert"
+        >
+          Autor no encontrado
+        </div>
+
         <div v-if="loading" class="text-center py-5">
           <div class="spinner-border custom-spinner" role="status">
             <span class="visually-hidden">Cargando...</span>
           </div>
         </div>
 
-        <div v-else-if="errorMessage" class="alert alert-danger" role="alert">
+        <div v-else-if="errorMessage" class="alert alert-danger m-3" role="alert">
           {{ errorMessage }}
         </div>
 
@@ -156,11 +232,11 @@ defineExpose({ obtenerLista })
               </template>
               <tr v-else>
                 <td :colspan="authStore.isVendedor ? 5 : 4" class="text-center text-muted py-4">
-                  {{
-                    buscarAutor
-                      ? `No se encontraron autores que coincidan con "${buscarAutor}".`
-                      : 'No hay registros disponibles.'
-                  }}
+                  <template v-if="autorNoEncontrado"> Autor no encontrado </template>
+                  <template v-else-if="nacionalidadSeleccionada !== 'Todas'">
+                    No hay autores registrados con la nacionalidad "{{ nacionalidadSeleccionada }}".
+                  </template>
+                  <template v-else> No hay registros disponibles. </template>
                 </td>
               </tr>
             </tbody>
@@ -183,6 +259,59 @@ defineExpose({ obtenerLista })
 
 .search-bar-box {
   background-color: #faf7fa;
+}
+
+.filtro-nacionalidad {
+  min-width: 175px;
+}
+
+:deep(.p-select) {
+  background-color: #ffffff;
+  color: #2b2126;
+  border: 1px solid #d5c6ce;
+  border-radius: 8px;
+}
+
+:deep(.p-select:not(.p-disabled):hover) {
+  border-color: #b08ead;
+}
+
+:deep(.p-select.p-focus),
+:deep(.p-select.p-open) {
+  border-color: #4b3049;
+  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18);
+}
+
+:deep(.p-select-overlay) {
+  background-color: #ffffff;
+  color: #2b2126;
+  border: 1px solid #dfd0d8;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px rgba(45, 20, 32, 0.14);
+}
+
+:deep(.p-select-option) {
+  color: #2b2126;
+  border-radius: 6px;
+  margin: 2px 6px;
+}
+
+:deep(.p-select-option:not(.p-disabled):hover) {
+  background-color: #f4edf3;
+  color: #4b3049;
+}
+
+:deep(.p-select-option.p-select-option-selected) {
+  background-color: #4b3049;
+  color: #ffffff;
+}
+
+.btn-reset-filter {
+  color: #4b3049 !important;
+}
+
+.btn-reset-filter:hover {
+  background-color: #f4edf3 !important;
 }
 
 .btn-refresh-pillomart {

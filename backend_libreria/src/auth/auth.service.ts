@@ -22,6 +22,10 @@ export class AuthService {
       throw new UnauthorizedException('Credenciales inválidas');
     }
 
+    const fechaSesion = new Date();
+    await this.usuarioService.actualizarUltimaSesion(usuarioOk.id, fechaSesion);
+    usuarioOk.ultimaSesion = fechaSesion;
+
     const payload: JwtPayload = {
       sub: usuarioOk.id,
       email: usuarioOk.email,

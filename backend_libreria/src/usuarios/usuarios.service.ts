@@ -14,9 +14,13 @@ import { Repository } from 'typeorm';
 @Injectable()
 export class UsuariosService {
   constructor(
-    @InjectRepository(Usuario) 
-    private usuariosRepository: Repository<Usuario>
+    @InjectRepository(Usuario)
+    private usuariosRepository: Repository<Usuario>,
   ) {}
+
+  async actualizarUltimaSesion(id: number, fecha: Date = new Date()): Promise<void> {
+    await this.usuariosRepository.update(id, { ultimaSesion: fecha });
+  }
 
   async create(createUsuarioDto: CreateUsuarioDto): Promise<Usuario> {
     let usuario = await this.usuariosRepository.findOneBy({
@@ -32,7 +36,10 @@ export class UsuariosService {
   }
 
   async findAll(): Promise<Usuario[]> {
-    return this.usuariosRepository.find();
+    return this.usuariosRepository.find({
+      withDeleted: true,
+      order: { id: 'ASC' },
+    });
   }
 
   async findOne(id: number): Promise<Usuario> {
@@ -56,7 +63,14 @@ export class UsuariosService {
   async validate(email: string, clave: string): Promise<Usuario> {
     const usuarioOk = await this.usuariosRepository.findOne({
       where: { email },
-      select: { id: true, nombre: true, email: true, clave: true, rol: true, telefono: true },
+      select: {
+        id: true,
+        nombre: true,
+        email: true,
+        clave: true,
+        rol: true,
+        telefono: true,
+      },
     });
 
     if (!usuarioOk) throw new NotFoundException('Usuario inexistente');

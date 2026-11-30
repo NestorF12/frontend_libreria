@@ -25,19 +25,18 @@ export class Usuario {
   @Column({ type: 'varchar', length: 150, unique: true })
   email: string;
 
-  // Protegido con select: false para que no se devuelva por accidente en consultas GET
-  //@Column({ type: 'varchar', length: 250, select: false })
-  //clave: string;
-
-  @Column({ type: 'varchar', nullable: true }) // 👈 Asegúrate de que tenga nullable: true si hay datos viejos
+  @Column({ type: 'varchar', nullable: true })
   clave: string;
-  
+
   @Column({
     type: 'enum',
     enum: ['vendedor', 'comprador'],
     default: 'comprador',
   })
   rol: 'vendedor' | 'comprador';
+
+  @Column({ name: 'ultima_sesion', type: 'timestamp', nullable: true })
+  ultimaSesion: Date | null;
 
   @CreateDateColumn({ name: 'fecha_creacion' })
   fechaCreacion: Date;

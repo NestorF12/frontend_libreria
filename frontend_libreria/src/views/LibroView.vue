@@ -3,19 +3,32 @@ import LibroList from '@/components/libro/LibroList.vue'
 import LibroForm from '@/components/libro/LibroForm.vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
-import { ref } from 'vue'
-import { useAuthStore } from '@/stores/index'
+import { ref, watch } from 'vue'
+import { useAuthStore, useLibroStore } from '@/stores/index'
 import { useCarritoStore } from '@/stores/carrito'
 import type { Libro } from '@/models/libro'
 
 const mostrarDialog = ref(false)
 const libroListRef = ref<any | null>(null)
 const libroEdit = ref<any>(null)
+const avisoStock = ref<string | null>(null)
+
 const authStore = useAuthStore()
 const carritoStore = useCarritoStore()
+const libroStore = useLibroStore()
 
 function handleAddToCart(libro: Libro) {
+  avisoStock.value = null
+  const disponible = Number(libro.stock ?? 0)
+  if (disponible <= 0) {
+    avisoStock.value = `Libro agotado: "${libro.titulo}" no tiene stock disponible.`
+    return
+  }
+
   carritoStore.agregarLibro(libro, 1)
+  if (carritoStore.errorMessage) {
+    avisoStock.value = carritoStore.errorMessage
+  }
 }
 
 function handleCreate() {
@@ -35,11 +48,19 @@ function handleCloseDialog() {
   libroEdit.value = null
 }
 
-function handleGuardar() {
+async function handleGuardar() {
   mostrarDialog.value = false
   libroEdit.value = null
-  libroListRef.value?.obtenerLista()
+  libroListRef.value?.obtenerLista?.()
+  await libroStore.fetchLibros()
 }
+
+watch(
+  () => carritoStore.cantidadTotal,
+  () => {
+    libroListRef.value?.obtenerLista?.()
+  },
+)
 </script>
 
 <template>
@@ -79,7 +100,12 @@ function handleGuardar() {
           </div>
         </div>
 
-        <!-- Fila 2: Tabla de registros por debajo a ancho completo (sin scroll) -->
+        <!-- Aviso de stock o libro agotado -->
+        <div v-if="avisoStock" class="alert alert-warning py-2 px-3 mb-3" role="alert">
+          {{ avisoStock }}
+        </div>
+
+        <!-- Fila 2: Tabla de registros por debajo a ancho completo -->
         <div class="row">
           <div class="col-12">
             <div class="card border-0 shadow-sm p-4 bg-white rounded">
@@ -89,7 +115,7 @@ function handleGuardar() {
                 <h5 class="fw-bold m-0" style="color: #4b3049">Lista de Registros</h5>
               </div>
 
-              <!-- Componente Lista con todo el ancho disponible -->
+              <!-- Componente Lista con scroll horizontal habilitado en móvil -->
               <div class="table-wrapper">
                 <LibroList ref="libroListRef" @edit="handleEdit" @add-to-cart="handleAddToCart" />
               </div>
@@ -126,13 +152,28 @@ function handleGuardar() {
   border-color: #4b3049 !important;
 }
 
-/* Asegura que la tabla interna se adapte al ancho sin barras de scroll innecesarias */
-.table-wrapper :deep(.p-datatable-wrapper) {
-  overflow-x: visible !important;
+/* Habilita desplazamiento táctil horizontal en tablas dentro de pantallas pequeñas */
+.table-wrapper {
+  width: 100%;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table-wrapper :deep(.p-datatable-wrapper),
+.table-wrapper :deep(.p-datatable-table-container),
+.table-wrapper :deep(.table-responsive) {
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
 }
 
 .table-wrapper :deep(table) {
   width: 100% !important;
   table-layout: auto;
+}
+
+@media (max-width: 991.98px) {
+  .table-wrapper :deep(table) {
+    min-width: 720px;
+  }
 }
 </style>

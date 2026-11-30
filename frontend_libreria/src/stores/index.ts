@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 import { getTokenFromLocalStorage } from '@/helpers/index'
 import http from '@/plugins/axios'
 
+export { useLibroStore, type LibroItem } from './libro'
+
 export interface AuthUser {
   id?: number | string
   usuario?: string

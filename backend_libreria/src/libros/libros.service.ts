@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Libro } from './entities/libro.entity';
@@ -18,6 +22,10 @@ export class LibrosService {
   private async buscarEditorialesPorIds(
     editorialesIds: number[],
   ): Promise<Editorial[]> {
+    if (!editorialesIds || editorialesIds.length === 0) {
+      return [];
+    }
+
     const editoriales = await this.editorialRepository.findBy({
       id: In(editorialesIds),
     });
@@ -33,13 +41,22 @@ export class LibrosService {
     return editoriales;
   }
 
+  private validarStock(stock?: number) {
+    if (stock !== undefined && stock < 0) {
+      throw new BadRequestException('El stock del libro no puede ser negativo');
+    }
+  }
+
   // CREATE: Registrar un nuevo libro
   async create(createLibroDto: CreateLibroDto) {
+    this.validarStock(createLibroDto.stock);
+
     const { editorialesIds, ...datosLibro } = createLibroDto;
-    const editoriales = await this.buscarEditorialesPorIds(editorialesIds);
+    const editoriales = await this.buscarEditorialesPorIds(editorialesIds ?? []);
 
     const nuevoLibro = this.libroRepository.create({
       ...datosLibro,
+      stock: datosLibro.stock ?? 0,
       editoriales,
     });
 
@@ -76,17 +93,34 @@ export class LibrosService {
   }
 
   // UPDATE: Actualizar un libro existente
-  async update(id: number, updateLibroDto: UpdateLibroDto) {
-    const libro = await this.findOne(id);
-    const { editorialesIds, ...datosActualizados } = updateLibroDto;
+async update(id: number, updateLibroDto: UpdateLibroDto) {
+  this.validarStock(updateLibroDto.stock);
 
-    if (editorialesIds !== undefined) {
-      libro.editoriales = await this.buscarEditorialesPorIds(editorialesIds);
-    }
+  const libro = await this.findOne(id);
+  const { editorialesIds, autorId, categoriaId, ...datosActualizados } =
+    updateLibroDto as UpdateLibroDto & {
+      autorId?: number;
+      categoriaId?: number;
+    };
 
-    this.libroRepository.merge(libro, datosActualizados);
-    return await this.libroRepository.save(libro);
+  if (editorialesIds !== undefined) {
+    libro.editoriales = await this.buscarEditorialesPorIds(editorialesIds);
   }
+
+  if (autorId !== undefined) {
+    libro.autor = { id: autorId } as Libro['autor'];
+  }
+
+  if (categoriaId !== undefined) {
+    libro.categoria = { id: categoriaId } as Libro['categoria'];
+  }
+
+  this.libroRepository.merge(libro, datosActualizados);
+  await this.libroRepository.save(libro);
+
+  // Devuelve el libro ya con sus relaciones actualizadas
+  return await this.findOne(id);
+}
 
   // DELETE: Eliminar un libro
   async remove(id: number) {

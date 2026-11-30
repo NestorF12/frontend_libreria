@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import { useAuthStore, useCarritoStore } from '@/stores/index'
+import type { ItemCarrito } from '@/stores/carrito'
 import { descargarComprobantePng, type DatosComprobanteCompra } from '@/utils/comprobanteCompra'
 
 const router = useRouter()
@@ -11,22 +12,53 @@ const carritoStore = useCarritoStore()
 const compraExitosa = ref<string | null>(null)
 const ultimoComprobante = ref<DatosComprobanteCompra | null>(null)
 
-function incrementar(libroId: number, cantidadActual: number, stockMax?: number) {
+function editorialesDeItem(item: ItemCarrito): Array<{ id: number; nombre: string }> {
+  const raw = (item.libro as { editoriales?: Array<{ id?: number; nombre?: string } | number> })
+    .editoriales
+  if (!Array.isArray(raw)) return []
+
+  return raw.map((ed, idx) => {
+    if (typeof ed === 'object' && ed !== null && typeof ed.id === 'number') {
+      return { id: ed.id, nombre: ed.nombre?.trim() || `Editorial #${ed.id}` }
+    }
+    if (typeof ed === 'number') {
+      return { id: ed, nombre: `Editorial #${ed}` }
+    }
+    return { id: -(idx + 1), nombre: `Editorial ${idx + 1}` }
+  })
+}
+
+function onCambiarEditorial(item: ItemCarrito, event: Event) {
   compraExitosa.value = null
-  const limite = stockMax ?? cantidadActual + 1
-  if (cantidadActual < limite) {
-    carritoStore.actualizarCantidad(libroId, cantidadActual + 1)
+  const target = event.target as HTMLSelectElement
+  const rawVal = target.value
+  const nuevaId = rawVal === '' ? null : Number(rawVal)
+  if (typeof item.libro.id === 'number') {
+    carritoStore.cambiarEditorial(item.libro.id, item.editorialId ?? null, nuevaId)
   }
 }
 
-function decrementar(libroId: number, cantidadActual: number) {
+function incrementar(
+  libroId: number,
+  cantidadActual: number,
+  editorialId: number | null,
+  stockMax?: number,
+) {
   compraExitosa.value = null
-  carritoStore.actualizarCantidad(libroId, cantidadActual - 1)
+  const limite = stockMax ?? cantidadActual + 1
+  if (cantidadActual < limite) {
+    carritoStore.actualizarCantidad(libroId, cantidadActual + 1, editorialId)
+  }
 }
 
-function quitarItem(libroId: number) {
+function decrementar(libroId: number, cantidadActual: number, editorialId: number | null) {
   compraExitosa.value = null
-  carritoStore.quitarLibro(libroId)
+  carritoStore.actualizarCantidad(libroId, cantidadActual - 1, editorialId)
+}
+
+function quitarItem(libroId: number, editorialId: number | null) {
+  compraExitosa.value = null
+  carritoStore.quitarLibro(libroId, editorialId)
 }
 
 function vaciarCarrito() {
@@ -41,8 +73,9 @@ async function procesarCompra() {
   const snapshotItems = carritoStore.items.map((item) => {
     const precioUnitario = Number(item.libro.precio ?? 0)
     const cantidad = Number(item.cantidad ?? 1)
+    const etiquetaEditorial = item.editorialNombre ? ` (${item.editorialNombre})` : ''
     return {
-      titulo: item.libro.titulo ?? 'Libro',
+      titulo: `${item.libro.titulo ?? 'Libro'}${etiquetaEditorial}`,
       cantidad,
       precioUnitario,
       subtotal: precioUnitario * cantidad,
@@ -170,6 +203,7 @@ function volverAlCatalogo() {
                     <thead>
                       <tr>
                         <th>Libro</th>
+                        <th>Editorial</th>
                         <th>Precio unit.</th>
                         <th class="text-center">Cantidad</th>
                         <th>Subtotal</th>
@@ -177,9 +211,32 @@ function volverAlCatalogo() {
                       </tr>
                     </thead>
                     <tbody>
-                      <tr v-for="item in carritoStore.items" :key="item.libro.id">
+                      <tr
+                        v-for="(item, idx) in carritoStore.items"
+                        :key="`${item.libro.id}-${item.editorialId ?? idx}`"
+                      >
                         <td class="fw-bold" style="color: #4b3049">
                           {{ item.libro.titulo }}
+                        </td>
+                        <td style="min-width: 170px">
+                          <select
+                            v-if="editorialesDeItem(item).length > 0"
+                            class="form-select form-select-sm"
+                            :value="item.editorialId ?? ''"
+                            aria-label="Seleccionar editorial"
+                            @change="onCambiarEditorial(item, $event)"
+                          >
+                            <option
+                              v-for="ed in editorialesDeItem(item)"
+                              :key="ed.id"
+                              :value="ed.id"
+                            >
+                              {{ ed.nombre }}
+                            </option>
+                          </select>
+                          <span v-else class="text-muted small">
+                            {{ item.editorialNombre || 'Sin editorial' }}
+                          </span>
                         </td>
                         <td>Bs. {{ Number(item.libro.precio ?? 0).toFixed(2) }}</td>
                         <td class="text-center text-nowrap">
@@ -190,7 +247,10 @@ function volverAlCatalogo() {
                               text
                               rounded
                               aria-label="Disminuir cantidad"
-                              @click="item.libro.id && decrementar(item.libro.id, item.cantidad)"
+                              @click="
+                                item.libro.id &&
+                                decrementar(item.libro.id, item.cantidad, item.editorialId ?? null)
+                              "
                             />
                             <span class="fw-bold px-2">{{ item.cantidad }}</span>
                             <Button
@@ -204,7 +264,12 @@ function volverAlCatalogo() {
                               "
                               @click="
                                 item.libro.id &&
-                                incrementar(item.libro.id, item.cantidad, item.libro.stock)
+                                incrementar(
+                                  item.libro.id,
+                                  item.cantidad,
+                                  item.editorialId ?? null,
+                                  item.libro.stock,
+                                )
                               "
                             />
                           </div>
@@ -218,7 +283,9 @@ function volverAlCatalogo() {
                             text
                             severity="danger"
                             aria-label="Quitar libro"
-                            @click="item.libro.id && quitarItem(item.libro.id)"
+                            @click="
+                              item.libro.id && quitarItem(item.libro.id, item.editorialId ?? null)
+                            "
                           />
                         </td>
                       </tr>

@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import http from '@/plugins/axios'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
+import Select from 'primevue/select'
 import type { Autor } from '@/models/autor'
 
 const ENDPOINT = 'autores'
@@ -12,6 +13,27 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits(['saved', 'close'])
+
+const nacionalidadesOpciones: string[] = [
+  'Boliviana',
+  'Argentina',
+  'Colombiana',
+  'Peruana',
+  'Chilena',
+  'Mexicana',
+  'Española',
+  'Italiana',
+  'Uruguaya',
+  'Ecuatoriana',
+  'Venezolana',
+  'Brasileña',
+  'Estadounidense',
+  'Británica',
+  'Francesa',
+  'Alemana',
+  'Japonesa',
+  'Rusa',
+]
 
 const form = ref<{
   id?: number
@@ -27,9 +49,19 @@ const form = ref<{
 const loading = ref(false)
 const errorMessage = ref<string | null>(null)
 
+function normalizarNacionalidad(valor: unknown): string {
+  if (typeof valor === 'string') return valor.trim()
+  if (valor && typeof valor === 'object') {
+    const obj = valor as { label?: string; value?: string; nombre?: string }
+    return String(obj.value ?? obj.label ?? obj.nombre ?? '').trim()
+  }
+  return ''
+}
+
 watch(
   () => props.autorEdit,
   (newVal) => {
+    errorMessage.value = null
     if (newVal) {
       form.value = {
         id: newVal.id,
@@ -53,10 +85,12 @@ async function guardar() {
     loading.value = true
     errorMessage.value = null
 
+    const nacionalidadLimpia = normalizarNacionalidad(form.value.nacionalidad)
+
     const payload = {
       nombre: form.value.nombre.trim(),
       apellido: form.value.apellido.trim(),
-      nacionalidad: form.value.nacionalidad.trim() || undefined,
+      nacionalidad: nacionalidadLimpia || undefined,
     }
 
     if (form.value.id) {
@@ -66,9 +100,15 @@ async function guardar() {
     }
 
     emit('saved')
-  } catch (error) {
+  } catch (error: unknown) {
     console.error('Error al guardar el autor:', error)
-    errorMessage.value = 'Ocurrió un error al intentar guardar el autor.'
+    const axiosError = error as { response?: { data?: { message?: string | string[] } } }
+    const msg = axiosError?.response?.data?.message
+    errorMessage.value = Array.isArray(msg)
+      ? msg.join(', ')
+      : typeof msg === 'string'
+        ? msg
+        : 'Ocurrió un error al intentar guardar el autor.'
   } finally {
     loading.value = false
   }
@@ -76,7 +116,7 @@ async function guardar() {
 </script>
 
 <template>
-  <form @submit.prevent="guardar" class="p-fluid">
+  <form @submit.prevent="guardar" class="p-fluid autor-form">
     <div v-if="errorMessage" class="alert alert-danger mb-3" role="alert">
       {{ errorMessage }}
     </div>
@@ -84,19 +124,40 @@ async function guardar() {
     <!-- Nombre -->
     <div class="field mb-3">
       <label for="nombre" class="form-label fw-bold">Nombre</label>
-      <InputText id="nombre" v-model="form.nombre" required placeholder="Ej. Gabriel" />
+      <InputText
+        id="nombre"
+        v-model="form.nombre"
+        required
+        placeholder="Ej. Gabriel"
+        class="w-100"
+      />
     </div>
 
     <!-- Apellido -->
     <div class="field mb-3">
       <label for="apellido" class="form-label fw-bold">Apellido</label>
-      <InputText id="apellido" v-model="form.apellido" required placeholder="Ej. García Márquez" />
+      <InputText
+        id="apellido"
+        v-model="form.apellido"
+        required
+        placeholder="Ej. García Márquez"
+        class="w-100"
+      />
     </div>
 
-    <!-- Nacionalidad -->
+    <!-- Nacionalidad con buscador -->
     <div class="field mb-3">
       <label for="nacionalidad" class="form-label fw-bold">Nacionalidad</label>
-      <InputText id="nacionalidad" v-model="form.nacionalidad" placeholder="Ej. Colombiana" />
+      <Select
+        id="nacionalidad"
+        v-model="form.nacionalidad"
+        :options="nacionalidadesOpciones"
+        filter
+        editable
+        placeholder="Buscar o escribir nacionalidad"
+        filterPlaceholder="Buscar nacionalidad..."
+        class="w-100"
+      />
     </div>
 
     <!-- Botones de Acción -->
@@ -113,4 +174,87 @@ async function guardar() {
   </form>
 </template>
 
-<style scoped></style>
+<style scoped>
+.autor-form {
+  color: #2b2126;
+}
+
+.form-label,
+:deep(label) {
+  color: #3d2230;
+  font-weight: 600;
+}
+
+:deep(.p-inputtext),
+:deep(.p-select) {
+  background-color: #ffffff;
+  color: #2b2126;
+  border: 1px solid #d5c6ce;
+  border-radius: 8px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+:deep(.p-inputtext:hover),
+:deep(.p-select:not(.p-disabled):hover) {
+  border-color: #8c5872;
+}
+
+:deep(.p-inputtext:focus),
+:deep(.p-select.p-focus),
+:deep(.p-select.p-open) {
+  border-color: #532a3e;
+  box-shadow: 0 0 0 0.18rem rgba(83, 42, 62, 0.18);
+  outline: none;
+}
+
+:deep(.p-select-overlay) {
+  background-color: #ffffff;
+  color: #2b2126;
+  border: 1px solid #dfd0d8;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px rgba(45, 20, 32, 0.14);
+}
+
+:deep(.p-select-header) {
+  background-color: #faf7f9;
+  border-bottom: 1px solid #eadde4;
+}
+
+:deep(.p-select-option) {
+  color: #2b2126;
+  border-radius: 6px;
+  margin: 2px 6px;
+}
+
+:deep(.p-select-option:not(.p-disabled):hover) {
+  background-color: #f5ebf0;
+  color: #4a2538;
+}
+
+:deep(.p-select-option.p-select-option-selected) {
+  background-color: #532a3e;
+  color: #ffffff;
+}
+
+:deep(.p-button.p-button-text) {
+  color: #532a3e;
+}
+
+:deep(.p-button.p-button-text:not(:disabled):hover) {
+  background-color: #f5ebf0;
+  color: #3b1b2b;
+}
+
+:deep(.p-button.p-button-success) {
+  background-color: #4a2538;
+  border-color: #4a2538;
+  color: #ffffff;
+}
+
+:deep(.p-button.p-button-success:not(:disabled):hover) {
+  background-color: #351827;
+  border-color: #351827;
+}
+</style>

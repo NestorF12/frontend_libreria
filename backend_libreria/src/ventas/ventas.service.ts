@@ -1,30 +1,39 @@
 // src/ventas/ventas.service.ts
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  HttpException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { Venta } from './entities/venta.entity';
 import { DetalleVenta } from '../detalle_ventas/entities/detalle_venta.entity';
 import { CreateVentaDto } from './dto/create-venta.dto';
 import { Usuario } from '../usuarios/entities/usuario.entity';
-import { Libro } from '../libros/entities/libro.entity'; // Ajusta la ruta a tu entidad de libros
+import { Libro } from '../libros/entities/libro.entity';
 
 @Injectable()
 export class VentasService {
   constructor(
     @InjectRepository(Venta)
     private readonly ventaRepository: Repository<Venta>,
-    
+
     @InjectRepository(Usuario)
     private readonly usuarioRepository: Repository<Usuario>,
-    
+
     @InjectRepository(Libro)
     private readonly libroRepository: Repository<Libro>,
 
-    private readonly dataSource: DataSource, // Necesario para transacciones seguras
+    private readonly dataSource: DataSource,
   ) {}
 
   async create(createVentaDto: CreateVentaDto): Promise<Venta> {
     const { usuarioId, detalles } = createVentaDto;
+
+    if (!detalles || detalles.length === 0) {
+      throw new BadRequestException('La venta debe incluir al menos un libro');
+    }
 
     // 1. Verificar si el usuario existe
     const usuario = await this.usuarioRepository.findOneBy({ id: usuarioId });
@@ -32,7 +41,7 @@ export class VentasService {
       throw new NotFoundException(`Usuario con ID ${usuarioId} no encontrado`);
     }
 
-    // Usaremos un QueryRunner para asegurar que toda la operación sea atómica (transacción)
+    // 2. Transacción atómica para venta, detalles y descuento de stock
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
@@ -42,54 +51,75 @@ export class VentasService {
       const detallesVenta: DetalleVenta[] = [];
 
       for (const item of detalles) {
-        // 2. Buscar el libro para verificar su precio y existencia
-        const libro = await this.libroRepository.findOneBy({ id: item.libroId });
+        if (!item.cantidad || item.cantidad <= 0) {
+          throw new BadRequestException('La cantidad por libro debe ser mayor a 0');
+        }
+
+        // Bloqueo pesimista solo sobre la fila de 'libros' (evita LEFT/OUTER JOIN con FOR UPDATE)
+        const libro = await queryRunner.manager
+          .createQueryBuilder(Libro, 'libro')
+          .setLock('pessimistic_write')
+          .where('libro.id = :id', { id: item.libroId })
+          .getOne();
+
         if (!libro) {
           throw new NotFoundException(`Libro con ID ${item.libroId} no encontrado`);
         }
 
-        // Asumiendo que tu entidad Libro tiene una propiedad 'precio' (cambia si se llama distinto)
-        const precioUnitario = Number(libro.precio); 
+        if (libro.stock <= 0) {
+          throw new BadRequestException(`Libro agotado: "${libro.titulo}" no tiene stock disponible`);
+        }
+
+        if (libro.stock < item.cantidad) {
+          throw new BadRequestException(
+            `Stock insuficiente para "${libro.titulo}". Stock disponible: ${libro.stock}, solicitado: ${item.cantidad}`,
+          );
+        }
+
+        // Descontar stock y persistir en la misma transacción
+        libro.stock = libro.stock - item.cantidad;
+        await queryRunner.manager.save(Libro, libro);
+
+        const precioUnitario = Number(libro.precio);
         const subtotal = precioUnitario * item.cantidad;
         totalVenta += subtotal;
 
-        // 3. Crear instancia del detalle
         const detalle = queryRunner.manager.create(DetalleVenta, {
           cantidad: item.cantidad,
-          precioUnitario: precioUnitario,
-          subtotal: subtotal,
-          libro: libro,
+          precioUnitario,
+          subtotal,
+          libro,
         });
 
         detallesVenta.push(detalle);
       }
 
-      // 4. Crear la cabecera de la venta
+      // 3. Crear y guardar la cabecera de la venta
       const nuevaVenta = queryRunner.manager.create(Venta, {
-        usuario: usuario,
+        usuario,
         total: totalVenta,
         estado: 'completado',
         detalles: detallesVenta,
       });
 
-      // 5. Guardar la venta completa en la base de datos
       const ventaGuardada = await queryRunner.manager.save(Venta, nuevaVenta);
 
-      // Confirmar transacción
       await queryRunner.commitTransaction();
       return ventaGuardada;
-
     } catch (error: any) {
-      // Revertir cambios si algo falla
       await queryRunner.rollbackTransaction();
+
+      if (error instanceof HttpException) {
+        throw error;
+      }
+
       throw new BadRequestException(`Error al procesar la venta: ${error.message}`);
     } finally {
-      // Liberar conexión
       await queryRunner.release();
     }
   }
 
-async findAll(): Promise<Venta[]> {
+  async findAll(): Promise<Venta[]> {
     return await this.ventaRepository.find({
       relations: {
         usuario: true,

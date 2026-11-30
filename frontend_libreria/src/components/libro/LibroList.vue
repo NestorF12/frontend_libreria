@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import http from '@/plugins/axios'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
+import Select from 'primevue/select'
 import type { Libro } from '@/models/libro'
-import { useAuthStore } from '@/stores/index'
+import { useAuthStore, useLibroStore } from '@/stores/index'
 import { useBuscador } from '@/composables/useBuscador'
 
 interface EditorialItem {
@@ -16,13 +17,56 @@ type LibroConEditoriales = Libro & {
   editoriales?: Array<EditorialItem | number>
 }
 
+type OrdenAlfabetico = 'titulo_asc' | 'titulo_desc'
+type FiltroAgotados = 'todos' | 'solo_agotados' | 'sin_agotar'
+type OrdenPrecio = 'sin_orden' | 'precio_asc' | 'precio_desc'
+type FiltroCantidad = 'todos' | 'con_stock' | 'stock_bajo' | 'cantidad_asc' | 'cantidad_desc'
+
+interface OpcionSelect<T extends string> {
+  label: string
+  value: T
+}
+
 const ENDPOINT = 'libros'
-const libros = ref<LibroConEditoriales[]>([])
 const brokenCovers = ref<Record<string, boolean>>({})
 const emit = defineEmits(['edit', 'add-to-cart'])
-const loading = ref<boolean>(true)
-const errorMessage = ref<string | null>(null)
 const authStore = useAuthStore()
+const libroStore = useLibroStore()
+
+const libros = computed<LibroConEditoriales[]>(() => libroStore.libros as LibroConEditoriales[])
+const loading = computed<boolean>(() => libroStore.loading)
+const errorMessage = computed<string | null>(() => libroStore.error)
+
+const ordenAlfabetico = ref<OrdenAlfabetico>('titulo_asc')
+const filtroAgotados = ref<FiltroAgotados>('todos')
+const autorFiltro = ref<string>('Todos')
+const ordenPrecio = ref<OrdenPrecio>('sin_orden')
+const filtroCantidad = ref<FiltroCantidad>('todos')
+
+const opcionesAlfabetico: OpcionSelect<OrdenAlfabetico>[] = [
+  { label: 'Alfabético (A - Z)', value: 'titulo_asc' },
+  { label: 'Alfabético (Z - A)', value: 'titulo_desc' },
+]
+
+const opcionesAgotados: OpcionSelect<FiltroAgotados>[] = [
+  { label: 'Agotados: Todos', value: 'todos' },
+  { label: 'Solo agotados', value: 'solo_agotados' },
+  { label: 'Disponibles', value: 'sin_agotar' },
+]
+
+const opcionesPrecio: OpcionSelect<OrdenPrecio>[] = [
+  { label: 'Precio: Normal', value: 'sin_orden' },
+  { label: 'Del más barato al más caro', value: 'precio_asc' },
+  { label: 'Del más caro al más barato', value: 'precio_desc' },
+]
+
+const opcionesCantidad: OpcionSelect<FiltroCantidad>[] = [
+  { label: 'Cantidad: Todos', value: 'todos' },
+  { label: 'Con stock (> 0)', value: 'con_stock' },
+  { label: 'Stock bajo (1 a 5)', value: 'stock_bajo' },
+  { label: 'Cantidad: Menor a mayor', value: 'cantidad_asc' },
+  { label: 'Cantidad: Mayor a menor', value: 'cantidad_desc' },
+]
 
 function textoEditoriales(libro: LibroConEditoriales): string {
   if (!Array.isArray(libro.editoriales) || libro.editoriales.length === 0) {
@@ -34,9 +78,30 @@ function textoEditoriales(libro: LibroConEditoriales): string {
     .join(', ')
 }
 
+function nombreAutorLibro(libro: LibroConEditoriales): string {
+  if (libro?.autor) {
+    const full = `${libro.autor.nombre ?? ''} ${libro.autor.apellido ?? ''}`.trim()
+    if (full) return full
+  }
+  return libro?.autorId ? `Autor #${libro.autorId}` : 'Sin autor'
+}
+
+function stockNumero(libro: Libro): number {
+  return Math.max(0, Number(libro?.stock ?? 0))
+}
+
+function esAgotado(libro: Libro): boolean {
+  return stockNumero(libro) <= 0
+}
+
+function precioNumero(libro: Libro): number {
+  const num = Number(libro?.precio ?? 0)
+  return Number.isNaN(num) ? 0 : num
+}
+
 const {
   termino: buscarLibro,
-  itemsFiltrados: librosFiltrados,
+  itemsFiltrados: librosBuscados,
   limpiarBusqueda: limpiarLibro,
 } = useBuscador(libros, (libro) => [
   libro.titulo,
@@ -45,6 +110,103 @@ const {
   libro.categoria?.nombre ?? libro.categoriaId,
   textoEditoriales(libro),
 ])
+
+const opcionesAutores = computed<string[]>(() => {
+  const fuente = librosBuscados.value.filter((libro) => {
+    const qty = stockNumero(libro)
+    const okAgotado =
+      filtroAgotados.value === 'todos' ||
+      (filtroAgotados.value === 'solo_agotados' && qty <= 0) ||
+      (filtroAgotados.value === 'sin_agotar' && qty > 0)
+
+    const okCantidad =
+      filtroCantidad.value === 'todos' ||
+      filtroCantidad.value === 'cantidad_asc' ||
+      filtroCantidad.value === 'cantidad_desc' ||
+      (filtroCantidad.value === 'con_stock' && qty > 0) ||
+      (filtroCantidad.value === 'stock_bajo' && qty > 0 && qty <= 5)
+
+    return okAgotado && okCantidad
+  })
+
+  return ['Todos', ...Array.from(new Set(fuente.map(nombreAutorLibro)))]
+})
+
+const librosFiltrados = computed<LibroConEditoriales[]>(() => {
+  const lista = librosBuscados.value.filter((libro) => {
+    const qty = stockNumero(libro)
+    const autor = nombreAutorLibro(libro)
+
+    const okAutor = autorFiltro.value === 'Todos' || autor === autorFiltro.value
+
+    const okAgotado =
+      filtroAgotados.value === 'todos' ||
+      (filtroAgotados.value === 'solo_agotados' && qty <= 0) ||
+      (filtroAgotados.value === 'sin_agotar' && qty > 0)
+
+    const okCantidad =
+      filtroCantidad.value === 'todos' ||
+      filtroCantidad.value === 'cantidad_asc' ||
+      filtroCantidad.value === 'cantidad_desc' ||
+      (filtroCantidad.value === 'con_stock' && qty > 0) ||
+      (filtroCantidad.value === 'stock_bajo' && qty > 0 && qty <= 5)
+
+    return okAutor && okAgotado && okCantidad
+  })
+
+  const ordenados = [...lista]
+  ordenados.sort((a, b) => {
+    if (ordenPrecio.value === 'precio_asc') {
+      const diff = precioNumero(a) - precioNumero(b)
+      if (diff !== 0) return diff
+    } else if (ordenPrecio.value === 'precio_desc') {
+      const diff = precioNumero(b) - precioNumero(a)
+      if (diff !== 0) return diff
+    }
+
+    if (filtroCantidad.value === 'cantidad_asc') {
+      const diff = stockNumero(a) - stockNumero(b)
+      if (diff !== 0) return diff
+    } else if (filtroCantidad.value === 'cantidad_desc') {
+      const diff = stockNumero(b) - stockNumero(a)
+      if (diff !== 0) return diff
+    }
+
+    const tituloA = String(a.titulo ?? '')
+    const tituloB = String(b.titulo ?? '')
+    if (ordenAlfabetico.value === 'titulo_desc') {
+      return tituloB.localeCompare(tituloA, 'es', { sensitivity: 'base' })
+    }
+    return tituloA.localeCompare(tituloB, 'es', { sensitivity: 'base' })
+  })
+
+  return ordenados
+})
+
+const hayFiltrosAdicionales = computed<boolean>(() => {
+  return (
+    ordenAlfabetico.value !== 'titulo_asc' ||
+    filtroAgotados.value !== 'todos' ||
+    autorFiltro.value !== 'Todos' ||
+    ordenPrecio.value !== 'sin_orden' ||
+    filtroCantidad.value !== 'todos'
+  )
+})
+
+function limpiarTodosLosFiltros() {
+  limpiarLibro()
+  ordenAlfabetico.value = 'titulo_asc'
+  filtroAgotados.value = 'todos'
+  autorFiltro.value = 'Todos'
+  ordenPrecio.value = 'sin_orden'
+  filtroCantidad.value = 'todos'
+}
+
+watch([filtroAgotados, filtroCantidad], () => {
+  if (autorFiltro.value !== 'Todos' && !opcionesAutores.value.includes(autorFiltro.value)) {
+    autorFiltro.value = 'Todos'
+  }
+})
 
 function coverKey(libro: Libro, index: number): string {
   return String(libro.id ?? `${libro.titulo}-${index}`)
@@ -61,23 +223,11 @@ function marcarImagenRota(libro: Libro, index: number) {
 }
 
 async function obtenerLista() {
+  brokenCovers.value = {}
   try {
-    loading.value = true
-    errorMessage.value = null
-    brokenCovers.value = {}
-    const response = await http.get(ENDPOINT)
-    if (Array.isArray(response.data)) {
-      libros.value = response.data
-    } else if (response.data && Array.isArray(response.data.data)) {
-      libros.value = response.data.data
-    } else {
-      libros.value = []
-    }
+    await libroStore.fetchLibros()
   } catch (error) {
     console.error('Error al obtener la lista de libros:', error)
-    errorMessage.value = 'No se pudo conectar con el servidor.'
-  } finally {
-    loading.value = false
   }
 }
 
@@ -99,7 +249,7 @@ async function eliminar(id: number) {
 }
 
 function agregarAlCarrito(libro: Libro) {
-  if (!authStore.isComprador || (libro?.stock ?? 0) <= 0) return
+  if (!authStore.isComprador || esAgotado(libro)) return
   emit('add-to-cart', libro)
 }
 
@@ -126,23 +276,80 @@ defineExpose({ obtenerLista })
         />
       </div>
 
-      <!-- Barra de búsqueda de libros -->
+      <!-- Barra de búsqueda y selects de filtro / ordenamiento -->
       <div
         class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-4 py-3 border-bottom search-bar-box"
       >
-        <div class="d-flex gap-2 flex-grow-1" style="max-width: 500px">
-          <InputText
-            v-model="buscarLibro"
-            placeholder="Buscar por título, autor, categoría, editorial o ISBN..."
-            class="w-100"
+        <div class="d-flex flex-wrap gap-2 flex-grow-1 align-items-center">
+          <div class="d-flex gap-2 flex-grow-1" style="min-width: 220px; max-width: 360px">
+            <InputText
+              v-model="buscarLibro"
+              placeholder="Buscar por título, autor, categoría, editorial o ISBN..."
+              class="w-100"
+            />
+            <Button
+              v-if="buscarLibro"
+              icon="pi pi-times"
+              severity="secondary"
+              outlined
+              aria-label="Limpiar búsqueda"
+              @click="limpiarLibro"
+            />
+          </div>
+
+          <Select
+            v-model="ordenAlfabetico"
+            :options="opcionesAlfabetico"
+            optionLabel="label"
+            optionValue="value"
+            placeholder="Orden alfabético"
+            class="filtro-select"
           />
+
+          <Select
+            v-model="filtroAgotados"
+            :options="opcionesAgotados"
+            optionLabel="label"
+            optionValue="value"
+            placeholder="Agotados"
+            class="filtro-select"
+          />
+
+          <Select
+            v-model="autorFiltro"
+            :options="opcionesAutores"
+            filter
+            placeholder="Autor"
+            filterPlaceholder="Buscar autor..."
+            class="filtro-select filtro-autor"
+          />
+
+          <Select
+            v-model="ordenPrecio"
+            :options="opcionesPrecio"
+            optionLabel="label"
+            optionValue="value"
+            placeholder="Precio"
+            class="filtro-select filtro-precio"
+          />
+
+          <Select
+            v-model="filtroCantidad"
+            :options="opcionesCantidad"
+            optionLabel="label"
+            optionValue="value"
+            placeholder="Cantidad"
+            class="filtro-select"
+          />
+
           <Button
-            v-if="buscarLibro"
-            icon="pi pi-times"
-            severity="secondary"
-            outlined
-            aria-label="Limpiar búsqueda"
-            @click="limpiarLibro"
+            v-if="buscarLibro || hayFiltrosAdicionales"
+            label="Limpiar filtros"
+            icon="pi pi-filter-slash"
+            size="small"
+            text
+            class="btn-reset-filter"
+            @click="limpiarTodosLosFiltros"
           />
         </div>
 
@@ -163,25 +370,29 @@ defineExpose({ obtenerLista })
           {{ errorMessage }}
         </div>
 
-        <div v-else class="w-100">
+        <div v-else class="w-100 table-scroll-mobile">
           <table class="table table-hover align-middle mb-0 custom-table">
             <thead>
               <tr>
                 <th>N°</th>
                 <th>Portada</th>
                 <th>Título</th>
-                <th>ISBN</th>
-                <th>Precio</th>
-                <th>Stock</th>
-                <th>Categoría</th>
                 <th>Autor</th>
                 <th>Editoriales</th>
+                <th>Categoría</th>
+                <th>ISBN</th>
+                <th>Stock</th>
+                <th>Precio</th>
                 <th class="text-center">Acciones</th>
               </tr>
             </thead>
             <tbody>
               <template v-if="librosFiltrados && librosFiltrados.length > 0">
-                <tr v-for="(libro, index) in librosFiltrados" :key="libro.id || index">
+                <tr
+                  v-for="(libro, index) in librosFiltrados"
+                  :key="libro.id || index"
+                  :class="{ 'row-agotado': esAgotado(libro) }"
+                >
                   <td>{{ index + 1 }}</td>
                   <td>
                     <img
@@ -200,18 +411,6 @@ defineExpose({ obtenerLista })
                     </div>
                   </td>
                   <td class="fw-bold" style="color: #4b3049">{{ libro.titulo }}</td>
-                  <td>{{ libro.isbn || 'S/N' }}</td>
-                  <td>Bs. {{ Number(libro.precio ?? 0).toFixed(2) }}</td>
-                  <td>
-                    <span
-                      class="badge text-white"
-                      :class="(libro?.stock ?? 0) > 0 ? 'bg-success' : 'bg-danger'"
-                      style="color: #ffffff !important"
-                    >
-                      {{ libro?.stock ?? 0 }}
-                    </span>
-                  </td>
-                  <td>{{ libro?.categoria?.nombre || libro?.categoriaId || 'Sin categoría' }}</td>
                   <td>
                     {{
                       libro?.autor
@@ -220,6 +419,25 @@ defineExpose({ obtenerLista })
                     }}
                   </td>
                   <td>{{ textoEditoriales(libro) }}</td>
+                  <td>{{ libro?.categoria?.nombre || libro?.categoriaId || 'Sin categoría' }}</td>
+                  <td>{{ libro.isbn || 'S/N' }}</td>
+                  <td class="text-nowrap">
+                    <span
+                      v-if="!esAgotado(libro)"
+                      class="badge bg-success text-white"
+                      style="color: #ffffff !important"
+                    >
+                      {{ stockNumero(libro) }}
+                    </span>
+                    <span
+                      v-else
+                      class="badge bg-danger text-white"
+                      style="color: #ffffff !important"
+                    >
+                      Libro agotado
+                    </span>
+                  </td>
+                  <td>Bs. {{ Number(libro.precio ?? 0).toFixed(2) }}</td>
                   <td class="text-center text-nowrap">
                     <template v-if="authStore.isVendedor">
                       <Button
@@ -240,11 +458,11 @@ defineExpose({ obtenerLista })
 
                     <Button
                       v-if="authStore.isComprador"
-                      :label="(libro?.stock ?? 0) > 0 ? 'Agregar al carrito' : 'Sin stock'"
+                      :label="esAgotado(libro) ? 'Libro agotado' : 'Agregar al carrito'"
                       icon="pi pi-shopping-cart"
                       size="small"
                       class="text-white btn-cart-pillomart"
-                      :disabled="(libro?.stock ?? 0) <= 0"
+                      :disabled="esAgotado(libro)"
                       @click="agregarAlCarrito(libro)"
                     />
                   </td>
@@ -253,8 +471,8 @@ defineExpose({ obtenerLista })
               <tr v-else>
                 <td colspan="10" class="text-center text-muted py-4">
                   {{
-                    buscarLibro
-                      ? `No se encontraron libros que coincidan con "${buscarLibro}".`
+                    buscarLibro || hayFiltrosAdicionales
+                      ? `No se encontraron libros que coincidan con los filtros${buscarLibro ? ` ("${buscarLibro}")` : ''}.`
                       : 'No hay registros disponibles.'
                   }}
                 </td>
@@ -268,6 +486,91 @@ defineExpose({ obtenerLista })
 </template>
 
 <style scoped>
+.custom-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+/* Columna 6: Categoría */
+.custom-table th:nth-child(6),
+.custom-table td:nth-child(6) {
+  width: 120px;
+}
+
+/* Columna 7: ISBN */
+.custom-table th:nth-child(7),
+.custom-table td:nth-child(7) {
+  width: 150px;
+  white-space: nowrap;
+}
+
+/* Columna 9: Precio */
+.custom-table th:nth-child(9),
+.custom-table td:nth-child(9) {
+  width: 100px;
+}
+
+.filtro-select {
+  min-width: 175px;
+}
+
+.filtro-autor {
+  min-width: 195px;
+}
+
+.filtro-precio {
+  min-width: 225px;
+}
+
+:deep(.p-select) {
+  background-color: #ffffff;
+  color: #2b2126;
+  border: 1px solid #d5c6ce;
+  border-radius: 8px;
+}
+
+:deep(.p-select:not(.p-disabled):hover) {
+  border-color: #b08ead;
+}
+
+:deep(.p-select.p-focus),
+:deep(.p-select.p-open) {
+  border-color: #4b3049;
+  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18);
+}
+
+:deep(.p-select-overlay) {
+  background-color: #ffffff;
+  color: #2b2126;
+  border: 1px solid #dfd0d8;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px rgba(45, 20, 32, 0.14);
+}
+
+:deep(.p-select-option) {
+  color: #2b2126;
+  border-radius: 6px;
+  margin: 2px 6px;
+}
+
+:deep(.p-select-option:not(.p-disabled):hover) {
+  background-color: #f4edf3;
+  color: #4b3049;
+}
+
+:deep(.p-select-option.p-select-option-selected) {
+  background-color: #4b3049;
+  color: #ffffff;
+}
+
+.btn-reset-filter {
+  color: #4b3049 !important;
+}
+
+.btn-reset-filter:hover {
+  background-color: #f4edf3 !important;
+}
+
 .card {
   border-radius: 8px;
 }
@@ -320,15 +623,31 @@ defineExpose({ obtenerLista })
   color: #b08ead;
 }
 
+.table-scroll-mobile {
+  width: 100%;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 991.98px) {
+  .table-scroll-mobile .custom-table {
+    min-width: 720px;
+  }
+}
+
 .custom-table thead th {
   background-color: #f4edf3;
   color: #4b3049;
   border-bottom: 2px solid #b08ead;
-  font-weight: 700;
+  font-weight: 1000;
 }
 
 .custom-table tbody tr:hover {
   background-color: #faf7fa;
+}
+
+.row-agotado {
+  background-color: #fff8f8;
 }
 
 .btn-edit-icon {
