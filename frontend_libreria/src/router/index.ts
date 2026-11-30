@@ -11,6 +11,7 @@ import EditorialesView from '@/views/EditorialView.vue'
 import UsuarioView from '@/views/UsuarioView.vue'
 import VentasView from '@/views/VentaView.vue'
 import DetalleVentasView from '@/views/DetalleVentaView.vue'
+import OpinionesView from '@/views/OpinionView.vue'
 import LoginView from '@/views/LoginView.vue'
 import RegistroView from '@/views/RegistroView.vue'
 import CarritoView from '@/views/CarritoView.vue'
@@ -79,6 +80,12 @@ const router = createRouter({
           path: 'detalle-ventas',
           name: 'detalle-ventas',
           component: DetalleVentasView,
+          meta: { roles: ['vendedor', 'comprador'] },
+        },
+        {
+          path: 'opiniones',
+          name: 'opiniones',
+          component: OpinionesView,
           meta: { roles: ['vendedor', 'comprador'] },
         },
         {

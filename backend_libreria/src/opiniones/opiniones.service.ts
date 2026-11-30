@@ -1,10 +1,15 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Opinion } from './entities/opinion.entity';
 import { Libro } from '../libros/entities/libro.entity';
 import { Editorial } from '../editoriales/entities/editorial.entity';
 import { Usuario } from '../usuarios/entities/usuario.entity';
+import { DetalleVenta } from '../detalle_ventas/entities/detalle_venta.entity';
 import { CreateOpinionDto } from './dto/create-opinion.dto';
 import { UpdateOpinionDto } from './dto/update-opinion.dto';
 
@@ -19,7 +24,23 @@ export class OpinionesService {
     private readonly editorialRepository: Repository<Editorial>,
     @InjectRepository(Usuario)
     private readonly usuarioRepository: Repository<Usuario>,
+    @InjectRepository(DetalleVenta)
+    private readonly detalleVentaRepository: Repository<DetalleVenta>,
   ) {}
+
+  private async usuarioComproLibro(usuarioId: number, libroId: number): Promise<boolean> {
+    const cantidadCompras = await this.detalleVentaRepository
+      .createQueryBuilder('detalle')
+      .innerJoin('detalle.venta', 'venta')
+      .innerJoin('venta.usuario', 'usuario')
+      .innerJoin('detalle.libro', 'libro')
+      .where('usuario.id = :usuarioId', { usuarioId })
+      .andWhere('libro.id = :libroId', { libroId })
+      .andWhere('venta.estado = :estado', { estado: 'completado' })
+      .getCount();
+
+    return cantidadCompras > 0;
+  }
 
   async create(createOpinionDto: CreateOpinionDto): Promise<Opinion> {
     const usuario = await this.usuarioRepository.findOneBy({
@@ -46,6 +67,16 @@ export class OpinionesService {
     if (!editorial) {
       throw new NotFoundException(
         `Editorial con ID ${createOpinionDto.editorialId} no encontrada`,
+      );
+    }
+
+    const comproLibro = await this.usuarioComproLibro(
+      createOpinionDto.usuarioId,
+      createOpinionDto.libroId,
+    );
+    if (!comproLibro) {
+      throw new ForbiddenException(
+        'Solo puedes dejar una opinión sobre libros que hayas comprado',
       );
     }
 

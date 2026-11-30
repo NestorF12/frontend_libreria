@@ -32,7 +32,7 @@ function handleCloseDialog() {
 function handleGuardar() {
   mostrarDialog.value = false
   opinionEdit.value = null
-  opinionListRef.value?.obtenerLista()
+  opinionListRef.value?.cargarDatos()
 }
 </script>
 
@@ -73,7 +73,7 @@ function handleGuardar() {
           </div>
         </div>
 
-        <!-- Fila 2: Tabla de registros por debajo a ancho completo -->
+        <!-- Fila 2: Listado de registros por debajo a ancho completo -->
         <div class="row">
           <div class="col-12">
             <div class="card border-0 shadow-sm p-4 bg-white rounded">
