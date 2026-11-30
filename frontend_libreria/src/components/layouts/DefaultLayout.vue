@@ -359,7 +359,7 @@ onUnmounted(() => {
       class="main-content flex-fill my-4 w-100"
       :class="{ 'sidebar-open': cabeceraOculta && menuLateralAbierto && !esMovil }"
     >
-      <div class="container mx-auto px-3 px-md-4">
+      <div class="container-fluid px-3 px-xl-4" style="max-width: 1600px; margin: 0 auto">
         <router-view />
       </div>
     </main>
@@ -369,7 +369,10 @@ onUnmounted(() => {
       class="footer_part mt-auto py-4 w-100"
       style="background-color: #faf7fa; border-top: 2px solid #b08ead"
     >
-      <div class="container mx-auto px-3 px-md-4 text-center">
+      <div
+        class="container-fluid px-3 px-xl-4 text-center"
+        style="max-width: 1600px; margin: 0 auto"
+      >
         <p class="mb-1 fw-bold" style="color: #4b3049">
           <i class="fas fa-phone-alt me-2" style="color: #b08ead"></i> Contacto: +591 74829104
         </p>

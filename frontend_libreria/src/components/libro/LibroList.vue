@@ -56,8 +56,8 @@ const ENDPOINT = 'libros'
 const ENDPOINT_OPINIONES = 'opiniones'
 const brokenCovers = ref<Record<string, boolean>>({})
 const opiniones = ref<OpinionLibroItem[]>([])
-const mostrarModalResenas = ref<boolean>(false)
-const libroResenasSeleccionado = ref<LibroConEditoriales | null>(null)
+const mostrarModalOpinion = ref<boolean>(false)
+const libroOpinionSeleccionado = ref<LibroConEditoriales | null>(null)
 
 const emit = defineEmits(['edit', 'add-to-cart'])
 const authStore = useAuthStore()
@@ -111,15 +111,15 @@ const opinionesPorLibro = computed(() => {
   return mapa
 })
 
-function obtenerResenasDeLibro(libro: LibroConEditoriales): OpinionLibroItem[] {
+function obtenerOpinionesDeLibro(libro: LibroConEditoriales): OpinionLibroItem[] {
   const idNum = Number(libro.id)
   if (Number.isNaN(idNum) || idNum <= 0) return []
   return opinionesPorLibro.value.get(idNum) ?? []
 }
 
-function abrirModalResenas(libro: LibroConEditoriales) {
-  libroResenasSeleccionado.value = libro
-  mostrarModalResenas.value = true
+function abrirModalOpinion(libro: LibroConEditoriales) {
+  libroOpinionSeleccionado.value = libro
+  mostrarModalOpinion.value = true
 }
 
 function estrellasOpinion(op: OpinionLibroItem): number {
@@ -156,9 +156,9 @@ function fechaOpinion(op: OpinionLibroItem): string {
   })
 }
 
-const resenasDelLibroSeleccionado = computed<OpinionLibroItem[]>(() => {
-  if (!libroResenasSeleccionado.value) return []
-  return obtenerResenasDeLibro(libroResenasSeleccionado.value)
+const OpinionDelLibroSeleccionado = computed<OpinionLibroItem[]>(() => {
+  if (!libroOpinionSeleccionado.value) return []
+  return obtenerOpinionesDeLibro(libroOpinionSeleccionado.value)
 })
 
 function textoEditoriales(libro: LibroConEditoriales): string {
@@ -387,13 +387,13 @@ defineExpose({ obtenerLista })
 
       <!-- Barra de búsqueda y selects de filtro / ordenamiento -->
       <div
-        class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-4 py-3 border-bottom search-bar-box"
+        class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-3 border-bottom search-bar-box"
       >
         <div class="d-flex flex-wrap gap-2 flex-grow-1 align-items-center">
-          <div class="d-flex gap-2 flex-grow-1" style="min-width: 220px; max-width: 360px">
+          <div class="d-flex gap-2 flex-grow-1" style="min-width: 200px; max-width: 300px">
             <InputText
               v-model="buscarLibro"
-              placeholder="Buscar por título, autor, categoría, editorial o ISBN..."
+              placeholder="Buscar título, autor, ISBN..."
               class="w-100"
             />
             <Button
@@ -462,7 +462,7 @@ defineExpose({ obtenerLista })
           />
         </div>
 
-        <small class="text-muted">
+        <small class="text-muted text-nowrap">
           Mostrando <strong>{{ librosFiltrados.length }}</strong> de
           <strong>{{ libros.length }}</strong> libro(s)
         </small>
@@ -483,17 +483,17 @@ defineExpose({ obtenerLista })
           <table class="table table-hover align-middle mb-0 custom-table">
             <thead>
               <tr>
-                <th>N°</th>
-                <th>Portada</th>
+                <th class="col-num">N°</th>
+                <th class="col-portada">Portada</th>
                 <th>Título</th>
                 <th>Autor</th>
                 <th>Editoriales</th>
                 <th>Categoría</th>
-                <th>ISBN</th>
-                <th>Stock</th>
-                <th>Precio</th>
-                <th class="text-center">Reseñas</th>
-                <th class="text-center">Acciones</th>
+                <th class="col-isbn">ISBN</th>
+                <th class="col-stock">Stock</th>
+                <th class="col-precio">Precio</th>
+                <th class="text-center col-opiniones">Opiniones</th>
+                <th class="text-center col-acciones">Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -530,7 +530,7 @@ defineExpose({ obtenerLista })
                   </td>
                   <td>{{ textoEditoriales(libro) }}</td>
                   <td>{{ libro?.categoria?.nombre || libro?.categoriaId || 'Sin categoría' }}</td>
-                  <td>{{ libro.isbn || 'S/N' }}</td>
+                  <td class="text-nowrap">{{ libro.isbn || 'S/N' }}</td>
                   <td class="text-nowrap">
                     <span
                       v-if="!esAgotado(libro)"
@@ -544,19 +544,19 @@ defineExpose({ obtenerLista })
                       class="badge bg-danger text-white"
                       style="color: #ffffff !important"
                     >
-                      Libro agotado
+                      Agotado
                     </span>
                   </td>
-                  <td>Bs. {{ Number(libro.precio ?? 0).toFixed(2) }}</td>
-                  <td class="text-center text-nowrap">
+                  <td class="text-nowrap">Bs. {{ Number(libro.precio ?? 0).toFixed(2) }}</td>
+                  <td class="text-center text-nowrap col-opiniones">
                     <Button
-                      v-if="obtenerResenasDeLibro(libro).length > 0"
-                      :label="`Ver reseñas (${obtenerResenasDeLibro(libro).length})`"
+                      v-if="obtenerOpinionesDeLibro(libro).length > 0"
+                      :label="`Ver (${obtenerOpinionesDeLibro(libro).length})`"
                       icon="pi pi-star"
                       size="small"
                       outlined
-                      class="btn-resenas-pillomart"
-                      @click="abrirModalResenas(libro)"
+                      class="btn-opiniones-pillomart px-2 py-1"
+                      @click="abrirModalOpinion(libro)"
                     />
                     <span v-else class="text-muted small">—</span>
                   </td>
@@ -580,10 +580,10 @@ defineExpose({ obtenerLista })
 
                     <Button
                       v-if="authStore.isComprador"
-                      :label="esAgotado(libro) ? 'Libro agotado' : 'Agregar al carrito'"
+                      :label="esAgotado(libro) ? 'Agotado' : 'Agregar'"
                       icon="pi pi-shopping-cart"
                       size="small"
-                      class="text-white btn-cart-pillomart"
+                      class="text-white btn-cart-pillomart px-2 py-1"
                       :disabled="esAgotado(libro)"
                       @click="agregarAlCarrito(libro)"
                     />
@@ -607,19 +607,19 @@ defineExpose({ obtenerLista })
 
     <!-- Modal para ver las reseñas del libro seleccionado -->
     <Dialog
-      v-model:visible="mostrarModalResenas"
+      v-model:visible="mostrarModalOpinion"
       :header="
-        libroResenasSeleccionado
-          ? `Reseñas de: ${libroResenasSeleccionado.titulo}`
+        libroOpinionSeleccionado
+          ? `Reseñas de: ${libroOpinionSeleccionado.titulo}`
           : 'Reseñas del libro'
       "
       :style="{ width: '44rem' }"
       :breakpoints="{ '960px': '85vw', '641px': '95vw' }"
       modal
     >
-      <div v-if="resenasDelLibroSeleccionado.length > 0" class="d-flex flex-column gap-3">
+      <div v-if="OpinionDelLibroSeleccionado.length > 0" class="d-flex flex-column gap-3">
         <div
-          v-for="(op, idx) in resenasDelLibroSeleccionado"
+          v-for="(op, idx) in OpinionDelLibroSeleccionado"
           :key="op.id ?? idx"
           class="p-3 rounded border"
           style="background-color: #faf7fa; border-color: #e6dce3 !important"
@@ -650,55 +650,68 @@ defineExpose({ obtenerLista })
 
 <style scoped>
 .custom-table {
-  table-layout: fixed;
+  table-layout: auto;
   width: 100%;
 }
 
-/* Columna 6: Categoría */
-.custom-table th:nth-child(6),
-.custom-table td:nth-child(6) {
-  width: 120px;
+.custom-table th,
+.custom-table td {
+  padding: 0.55rem 0.5rem;
+  font-size: 0.88rem;
+  vertical-align: middle;
 }
 
-/* Columna 7: ISBN */
-.custom-table th:nth-child(7),
-.custom-table td:nth-child(7) {
-  width: 150px;
-  white-space: nowrap;
+.col-num {
+  width: 42px;
 }
 
-/* Columna 9: Precio */
-.custom-table th:nth-child(9),
-.custom-table td:nth-child(9) {
-  width: 100px;
+.col-portada {
+  width: 58px;
 }
 
-/* Columna 10: Reseñas */
-.custom-table th:nth-child(10),
-.custom-table td:nth-child(10) {
-  width: 155px;
+.col-isbn {
+  width: 125px;
 }
 
-.btn-resenas-pillomart {
+.col-stock {
+  width: 72px;
+}
+
+.col-precio {
+  width: 95px;
+}
+
+/* Columna Opiniones compacta */
+.col-opiniones {
+  width: 96px;
+  max-width: 96px;
+}
+
+.col-acciones {
+  width: 115px;
+}
+
+.btn-opiniones-pillomart {
   color: #4b3049 !important;
   border-color: #b08ead !important;
+  font-size: 0.78rem !important;
 }
 
-.btn-resenas-pillomart:hover {
+.btn-opiniones-pillomart:hover {
   background-color: #f4edf3 !important;
   border-color: #4b3049 !important;
 }
 
 .filtro-select {
-  min-width: 175px;
+  min-width: 165px;
 }
 
 .filtro-autor {
-  min-width: 195px;
+  min-width: 185px;
 }
 
 .filtro-precio {
-  min-width: 225px;
+  min-width: 210px;
 }
 
 :deep(.p-select) {
@@ -776,6 +789,7 @@ defineExpose({ obtenerLista })
 .btn-cart-pillomart {
   background-color: #4b3049 !important;
   border-color: #4b3049 !important;
+  font-size: 0.78rem !important;
   transition: background-color 0.2s ease;
 }
 
@@ -785,15 +799,15 @@ defineExpose({ obtenerLista })
 }
 
 .book-cover-thumb {
-  width: 44px;
-  height: 62px;
+  width: 40px;
+  height: 56px;
   object-fit: cover;
   display: block;
 }
 
 .book-cover-placeholder {
-  width: 44px;
-  height: 62px;
+  width: 40px;
+  height: 56px;
   background-color: #f4edf3;
   border: 1px dashed #b08ead;
 }
@@ -804,11 +818,15 @@ defineExpose({ obtenerLista })
 
 .table-scroll-mobile {
   width: 100%;
-  overflow-x: auto !important;
-  -webkit-overflow-scrolling: touch;
+  overflow-x: visible;
 }
 
 @media (max-width: 991.98px) {
+  .table-scroll-mobile {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
   .table-scroll-mobile .custom-table {
     min-width: 720px;
   }

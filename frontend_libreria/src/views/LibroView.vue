@@ -67,7 +67,7 @@ watch(
   <div>
     <!-- 1. Franja de título compacta -->
     <section class="breadcrumb_part mb-4" style="height: auto; min-height: unset; padding: 30px 0">
-      <div class="container-fluid px-0">
+      <div class="catalogo-wide-container mx-auto px-2 px-md-3">
         <div class="row">
           <div class="col-lg-12">
             <div class="breadcrumb_iner" style="height: auto; min-height: unset; padding: 0">
@@ -78,9 +78,9 @@ watch(
       </div>
     </section>
 
-    <!-- 2. Contenedor principal con ancho completo -->
+    <!-- 2. Contenedor principal ampliado -->
     <section class="product_list pb-5">
-      <div class="container-fluid px-0">
+      <div class="catalogo-wide-container mx-auto px-2 px-md-3">
         <!-- Fila 1: Cabecera de catálogo y botón Nuevo Libro (solo vendedor) -->
         <div class="row mb-4">
           <div
@@ -105,17 +105,17 @@ watch(
           {{ avisoStock }}
         </div>
 
-        <!-- Fila 2: Tabla de registros por debajo a ancho completo -->
+        <!-- Fila 2: Tabla de registros por debajo -->
         <div class="row">
           <div class="col-12">
-            <div class="card border-0 shadow-sm p-4 bg-white rounded">
+            <div class="card border-0 shadow-sm p-3 p-md-4 bg-white rounded">
               <div
                 class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom"
               >
                 <h5 class="fw-bold m-0" style="color: #4b3049">Lista de Registros</h5>
               </div>
 
-              <!-- Componente Lista con scroll horizontal habilitado en móvil -->
+              <!-- Componente Lista -->
               <div class="table-wrapper">
                 <LibroList ref="libroListRef" @edit="handleEdit" @add-to-cart="handleAddToCart" />
               </div>
@@ -140,6 +140,11 @@ watch(
 </template>
 
 <style scoped>
+.catalogo-wide-container {
+  width: 100%;
+  max-width: 1560px;
+}
+
 /* Color personalizado del botón y efecto hover */
 .btn-custom-pillomart {
   background-color: #b08ead !important;
@@ -152,26 +157,29 @@ watch(
   border-color: #4b3049 !important;
 }
 
-/* Habilita desplazamiento táctil horizontal en tablas dentro de pantallas pequeñas */
+/* Sin scroll horizontal extra en escritorio */
 .table-wrapper {
   width: 100%;
-  overflow-x: auto !important;
-  -webkit-overflow-scrolling: touch;
+  overflow-x: visible;
 }
 
 .table-wrapper :deep(.p-datatable-wrapper),
 .table-wrapper :deep(.p-datatable-table-container),
 .table-wrapper :deep(.table-responsive) {
-  overflow-x: auto !important;
-  -webkit-overflow-scrolling: touch;
+  overflow-x: visible;
 }
 
 .table-wrapper :deep(table) {
-  width: 100% !important;
+  width: 100%;
   table-layout: auto;
 }
 
 @media (max-width: 991.98px) {
+  .table-wrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
   .table-wrapper :deep(table) {
     min-width: 720px;
   }
