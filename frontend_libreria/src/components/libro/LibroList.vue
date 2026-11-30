@@ -7,13 +7,32 @@ import type { Libro } from '@/models/libro'
 import { useAuthStore } from '@/stores/index'
 import { useBuscador } from '@/composables/useBuscador'
 
+interface EditorialItem {
+  id?: number
+  nombre?: string
+}
+
+type LibroConEditoriales = Libro & {
+  editoriales?: Array<EditorialItem | number>
+}
+
 const ENDPOINT = 'libros'
-const libros = ref<Libro[]>([])
+const libros = ref<LibroConEditoriales[]>([])
 const brokenCovers = ref<Record<string, boolean>>({})
 const emit = defineEmits(['edit', 'add-to-cart'])
 const loading = ref<boolean>(true)
 const errorMessage = ref<string | null>(null)
 const authStore = useAuthStore()
+
+function textoEditoriales(libro: LibroConEditoriales): string {
+  if (!Array.isArray(libro.editoriales) || libro.editoriales.length === 0) {
+    return 'Sin editorial'
+  }
+  return libro.editoriales
+    .map((ed) => (typeof ed === 'object' ? (ed.nombre ?? `#${ed.id ?? ''}`) : `#${ed}`))
+    .filter(Boolean)
+    .join(', ')
+}
 
 const {
   termino: buscarLibro,
@@ -24,6 +43,7 @@ const {
   libro.isbn,
   libro.autor ? `${libro.autor.nombre ?? ''} ${libro.autor.apellido ?? ''}` : libro.autorId,
   libro.categoria?.nombre ?? libro.categoriaId,
+  textoEditoriales(libro),
 ])
 
 function coverKey(libro: Libro, index: number): string {
@@ -113,7 +133,7 @@ defineExpose({ obtenerLista })
         <div class="d-flex gap-2 flex-grow-1" style="max-width: 500px">
           <InputText
             v-model="buscarLibro"
-            placeholder="Buscar por título, autor, categoría o ISBN..."
+            placeholder="Buscar por título, autor, categoría, editorial o ISBN..."
             class="w-100"
           />
           <Button
@@ -155,6 +175,7 @@ defineExpose({ obtenerLista })
                 <th>Stock</th>
                 <th>Categoría</th>
                 <th>Autor</th>
+                <th>Editoriales</th>
                 <th class="text-center">Acciones</th>
               </tr>
             </thead>
@@ -198,6 +219,7 @@ defineExpose({ obtenerLista })
                         : libro?.autorId || 'Sin autor'
                     }}
                   </td>
+                  <td>{{ textoEditoriales(libro) }}</td>
                   <td class="text-center text-nowrap">
                     <template v-if="authStore.isVendedor">
                       <Button
@@ -229,7 +251,7 @@ defineExpose({ obtenerLista })
                 </tr>
               </template>
               <tr v-else>
-                <td colspan="9" class="text-center text-muted py-4">
+                <td colspan="10" class="text-center text-muted py-4">
                   {{
                     buscarLibro
                       ? `No se encontraron libros que coincidan con "${buscarLibro}".`

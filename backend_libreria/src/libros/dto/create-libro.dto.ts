@@ -1,11 +1,14 @@
 import {
-  IsNotEmpty,
-  IsString,
-  IsNumber,
+  ArrayNotEmpty,
+  IsArray,
   IsInt,
+  IsNotEmpty,
+  IsNumber,
   IsOptional,
-  Min,
+  IsPositive,
+  IsString,
   MaxLength,
+  Min,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -45,11 +48,24 @@ export class CreateLibroDto {
 
   @ApiProperty({ example: 1, description: 'ID del autor asociado' })
   @IsInt({ message: 'El ID del autor debe ser un número entero' })
+  @IsPositive({ message: 'El ID del autor debe ser un número positivo' })
   @IsNotEmpty({ message: 'El ID del autor es obligatorio' })
   autorId: number;
 
   @ApiProperty({ example: 1, description: 'ID de la categoría asociada' })
   @IsInt({ message: 'El ID de la categoría debe ser un número entero' })
+  @IsPositive({ message: 'El ID de la categoría debe ser un número positivo' })
   @IsNotEmpty({ message: 'El ID de la categoría es obligatorio' })
   categoriaId: number;
+
+  @ApiProperty({
+    example: [1, 2],
+    description: 'IDs de las editoriales asociadas al libro',
+    type: [Number],
+  })
+  @IsArray({ message: 'Las editoriales deben enviarse como un arreglo de IDs' })
+  @ArrayNotEmpty({ message: 'Debes enviar al menos una editorial' })
+  @IsInt({ each: true, message: 'Cada ID de editorial debe ser un número entero' })
+  @IsPositive({ each: true, message: 'Cada ID de editorial debe ser un número positivo' })
+  editorialesIds: number[];
 }

@@ -7,6 +7,7 @@ import HomeView from '@/views/HomeView.vue'
 import LibrosView from '@/views/LibroView.vue'
 import AutoresView from '@/views/AutorView.vue'
 import CategoriasView from '@/views/CategoriaView.vue'
+import EditorialesView from '@/views/EditorialView.vue'
 import UsuarioView from '@/views/UsuarioView.vue'
 import VentasView from '@/views/VentaView.vue'
 import DetalleVentasView from '@/views/DetalleVentaView.vue'
@@ -54,6 +55,12 @@ const router = createRouter({
           path: 'categorias',
           name: 'categorias',
           component: CategoriasView,
+          meta: { roles: ['vendedor', 'comprador'] },
+        },
+        {
+          path: 'editoriales',
+          name: 'editoriales',
+          component: EditorialesView,
           meta: { roles: ['vendedor', 'comprador'] },
         },
         {
@@ -108,7 +115,7 @@ router.beforeEach((to) => {
 
   // 1. Si no es público y no hay sesión -> ir a Iniciar Sesión
   if (!isPublic && !token) {
-    authStore.returnUrl = to.fullPath
+    authStore.returnUrl = to.fullPath.startsWith('/api') ? '/' : to.fullPath
     return { name: 'login' }
   }
 

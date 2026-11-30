@@ -5,9 +5,15 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Select from 'primevue/select'
+import MultiSelect from 'primevue/multiselect'
 import type { Libro } from '@/models/libro'
 import type { Categoria } from '@/models/categoria'
 import type { Autor } from '@/models/autor'
+
+interface Editorial {
+  id: number
+  nombre: string
+}
 
 const ENDPOINT = 'libros'
 
@@ -26,6 +32,7 @@ interface LibroFormState {
   stock: number
   categoriaId?: number
   autorId?: number
+  editorialIds: number[]
 }
 
 const form = ref<LibroFormState>({
@@ -36,10 +43,12 @@ const form = ref<LibroFormState>({
   stock: 0,
   categoriaId: undefined,
   autorId: undefined,
+  editorialIds: [],
 })
 
 const categorias = ref<Categoria[]>([])
 const autores = ref<Autor[]>([])
+const editoriales = ref<Editorial[]>([])
 const previewError = ref(false)
 const loading = ref(false)
 const errorMessage = ref<string | null>(null)
@@ -53,17 +62,35 @@ watch(
 
 async function cargarCatalogos() {
   try {
-    const [resCategorias, resAutores] = await Promise.all([
+    const [resCategorias, resAutores, resEditoriales] = await Promise.all([
       http.get('categorias'),
       http.get('autores'),
+      http.get('editoriales'),
     ])
     categorias.value = Array.isArray(resCategorias.data)
       ? resCategorias.data
       : resCategorias.data?.data || []
     autores.value = Array.isArray(resAutores.data) ? resAutores.data : resAutores.data?.data || []
+    editoriales.value = Array.isArray(resEditoriales.data)
+      ? resEditoriales.data
+      : resEditoriales.data?.data || []
   } catch (error) {
     console.error('Error al cargar catálogos:', error)
   }
+}
+
+function extraerEditorialIds(
+  libro: Libro & { editoriales?: Array<Editorial | number>; editorialIds?: number[] },
+): number[] {
+  if (Array.isArray(libro.editoriales)) {
+    return libro.editoriales
+      .map((ed) => (typeof ed === 'number' ? ed : ed.id))
+      .filter((id): id is number => typeof id === 'number')
+  }
+  if (Array.isArray(libro.editorialIds)) {
+    return libro.editorialIds.filter((id): id is number => typeof id === 'number')
+  }
+  return []
 }
 
 watch(
@@ -71,6 +98,10 @@ watch(
   (newVal) => {
     previewError.value = false
     if (newVal) {
+      const libroConEditoriales = newVal as Libro & {
+        editoriales?: Array<Editorial | number>
+        editorialIds?: number[]
+      }
       form.value = {
         id: newVal.id,
         titulo: newVal.titulo ?? '',
@@ -80,6 +111,7 @@ watch(
         stock: Number(newVal.stock ?? 0),
         categoriaId: newVal.categoria?.id ?? newVal.categoriaId,
         autorId: newVal.autor?.id ?? newVal.autorId,
+        editorialIds: extraerEditorialIds(libroConEditoriales),
       }
     } else {
       form.value = {
@@ -90,6 +122,7 @@ watch(
         stock: 0,
         categoriaId: undefined,
         autorId: undefined,
+        editorialIds: [],
       }
     }
   },
@@ -114,6 +147,7 @@ async function guardar() {
       stock: Number(form.value.stock ?? 0),
       categoriaId: Number(form.value.categoriaId),
       autorId: Number(form.value.autorId),
+      editorialIds: form.value.editorialIds.map((id) => Number(id)),
     }
 
     if (form.value.id) {
@@ -241,6 +275,21 @@ async function guardar() {
           <div>{{ slotProps.option.nombre }} {{ slotProps.option.apellido }}</div>
         </template>
       </Select>
+    </div>
+
+    <!-- Editoriales (relación muchos a muchos) -->
+    <div class="field mb-3">
+      <label for="editoriales" class="form-label fw-bold">Editoriales</label>
+      <MultiSelect
+        id="editoriales"
+        v-model="form.editorialIds"
+        :options="editoriales"
+        optionLabel="nombre"
+        optionValue="id"
+        placeholder="Seleccione una o más editoriales"
+        display="chip"
+        class="w-100"
+      />
     </div>
 
     <!-- Botones de Acción -->

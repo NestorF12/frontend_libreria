@@ -4,16 +4,26 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores'
 
 const router = useRouter()
+const authStore = useAuthStore()
+
 const email = ref('')
 const clave = ref('')
 const error = ref(false)
+const cargando = ref(false)
 
-function onSubmit() {
+async function onSubmit() {
   error.value = false
-  const authStore = useAuthStore()
-  authStore.login(email.value, clave.value).catch(() => {
+  cargando.value = true
+  try {
+    const destino = await authStore.login(email.value, clave.value)
+    const rutaSegura =
+      destino && destino.startsWith('/') && !destino.startsWith('/api') ? destino : '/'
+    await router.push(rutaSegura)
+  } catch {
     error.value = true
-  })
+  } finally {
+    cargando.value = false
+  }
 }
 </script>
 
@@ -35,7 +45,9 @@ function onSubmit() {
       <input v-model="clave" type="password" class="form-input" placeholder="Contraseña" required />
 
       <p v-if="error" class="text-danger mt-3">Correo y/o contraseña incorrectos</p>
-      <input type="submit" class="form-submit" value="Ingresar" />
+      <button type="submit" class="form-submit" :disabled="cargando">
+        {{ cargando ? 'Ingresando...' : 'Ingresar' }}
+      </button>
 
       <div class="registro-box">
         <span class="registro-texto">¿Aún no tienes cuenta?</span>
@@ -46,7 +58,6 @@ function onSubmit() {
     </form>
   </div>
 </template>
-
 <style scoped>
 /* Estilos limpios y profesionales para el formulario */
 .form {

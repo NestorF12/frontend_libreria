@@ -10,6 +10,8 @@ import { VentasModule } from './ventas/ventas.module';
 import { CategoriasModule } from './categorias/categorias.module';
 import { LibrosModule } from './libros/libros.module';
 import { AuthModule } from './auth/auth.module';
+import { OpinionesModule } from './opiniones/opiniones.module';
+import { EditorialesModule } from './editoriales/editoriales.module';
 
 @Module({
   imports: [
@@ -38,6 +40,8 @@ import { AuthModule } from './auth/auth.module';
     AutoresModule,
     DetalleVentasModule,
     AuthModule,
+    OpinionesModule,
+    EditorialesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

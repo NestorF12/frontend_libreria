@@ -1,8 +1,6 @@
 import { defineStore } from 'pinia'
-import { isAxiosError } from 'axios'
 import { getTokenFromLocalStorage } from '@/helpers/index'
 import http from '@/plugins/axios'
-import router from '@/router'
 
 export interface AuthUser {
   id?: number | string
@@ -100,28 +98,14 @@ export const useAuthStore = defineStore('auth', {
   },
 
   actions: {
-    async login(usuario: string, clave: string) {
-      const identificador = usuario.trim()
+    async login(usuario: string, clave: string): Promise<string> {
+      const email = usuario.trim()
       const password = clave.trim()
 
-      // Ajusta las claves según tu LoginDto en NestJS (por defecto envía usuario y clave;
-      // si tu DTO espera email y/o password, cámbialo aquí directamente)
-      let response
-      try {
-        response = await http.post('auth/login', {
-          usuario: identificador,
-          clave: password,
-        })
-      } catch (err) {
-        if (isAxiosError(err) && err.response?.status === 400 && identificador.includes('@')) {
-          response = await http.post('auth/login', {
-            email: identificador,
-            clave: password,
-          })
-        } else {
-          throw err
-        }
-      }
+      const response = await http.post('auth/login', {
+        email,
+        clave: password,
+      })
 
       const responseData: unknown = response.data
       const recordData =
@@ -144,8 +128,9 @@ export const useAuthStore = defineStore('auth', {
           ? (rawUserObj as AuthUser)
           : {
               id: payload?.sub ?? payload?.id,
-              usuario: identificador,
-              nombre: payload?.nombre ?? identificador,
+              email,
+              usuario: payload?.usuario ?? email,
+              nombre: payload?.nombre ?? email,
               rol: payload?.rol ?? payload?.role ?? '',
             }
 
@@ -161,7 +146,7 @@ export const useAuthStore = defineStore('auth', {
 
       const destino = this.returnUrl || '/'
       this.returnUrl = null
-      await router.push(destino)
+      return destino
     },
 
     logout() {
@@ -170,7 +155,6 @@ export const useAuthStore = defineStore('auth', {
       this.returnUrl = null
       localStorage.removeItem('token')
       localStorage.removeItem('user')
-      router.push('/login')
     },
   },
 })
@@ -178,3 +162,4 @@ export const useAuthStore = defineStore('auth', {
 export default useAuthStore
 
 export { useCarritoStore } from './carrito'
+export { useEditorialStore, type CrearEditorialPayload } from './editorial'
