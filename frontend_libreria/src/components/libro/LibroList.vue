@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import http from '@/plugins/axios'
 import Button from 'primevue/button'
+import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import type { Libro } from '@/models/libro'
@@ -11,6 +12,30 @@ import { useBuscador } from '@/composables/useBuscador'
 interface EditorialItem {
   id?: number
   nombre?: string
+}
+
+interface OpinionLibroItem {
+  id?: number
+  comentario?: string
+  calificacion?: number
+  estrellas?: number
+  puntuacion?: number
+  fechaCreacion?: string
+  fecha_creacion?: string
+  createdAt?: string
+  created_at?: string
+  libroId?: number | string
+  libro?: {
+    id?: number | string
+    titulo?: string
+  }
+  editorial?: EditorialItem | string | null
+  usuario?: {
+    id?: number | string
+    nombre?: string
+    email?: string
+  }
+  nombreUsuario?: string
 }
 
 type LibroConEditoriales = Libro & {
@@ -28,7 +53,12 @@ interface OpcionSelect<T extends string> {
 }
 
 const ENDPOINT = 'libros'
+const ENDPOINT_OPINIONES = 'opiniones'
 const brokenCovers = ref<Record<string, boolean>>({})
+const opiniones = ref<OpinionLibroItem[]>([])
+const mostrarModalResenas = ref<boolean>(false)
+const libroResenasSeleccionado = ref<LibroConEditoriales | null>(null)
+
 const emit = defineEmits(['edit', 'add-to-cart'])
 const authStore = useAuthStore()
 const libroStore = useLibroStore()
@@ -67,6 +97,69 @@ const opcionesCantidad: OpcionSelect<FiltroCantidad>[] = [
   { label: 'Cantidad: Menor a mayor', value: 'cantidad_asc' },
   { label: 'Cantidad: Mayor a menor', value: 'cantidad_desc' },
 ]
+
+const opinionesPorLibro = computed(() => {
+  const mapa = new Map<number, OpinionLibroItem[]>()
+  for (const op of opiniones.value) {
+    const rawId = op.libroId ?? op.libro?.id
+    const numId = Number(rawId)
+    if (Number.isNaN(numId) || numId <= 0) continue
+    const lista = mapa.get(numId) ?? []
+    lista.push(op)
+    mapa.set(numId, lista)
+  }
+  return mapa
+})
+
+function obtenerResenasDeLibro(libro: LibroConEditoriales): OpinionLibroItem[] {
+  const idNum = Number(libro.id)
+  if (Number.isNaN(idNum) || idNum <= 0) return []
+  return opinionesPorLibro.value.get(idNum) ?? []
+}
+
+function abrirModalResenas(libro: LibroConEditoriales) {
+  libroResenasSeleccionado.value = libro
+  mostrarModalResenas.value = true
+}
+
+function estrellasOpinion(op: OpinionLibroItem): number {
+  const raw = op.calificacion ?? op.estrellas ?? op.puntuacion ?? 0
+  const num = Number(raw)
+  if (Number.isNaN(num)) return 0
+  return Math.min(5, Math.max(0, Math.round(num)))
+}
+
+function autorOpinion(op: OpinionLibroItem): string {
+  if (op.usuario?.nombre) return String(op.usuario.nombre)
+  if (op.nombreUsuario) return String(op.nombreUsuario)
+  if (op.usuario?.email) return String(op.usuario.email)
+  return 'Usuario'
+}
+
+function editorialOpinion(op: OpinionLibroItem): string | null {
+  if (typeof op.editorial === 'string' && op.editorial.trim()) return op.editorial.trim()
+  if (op.editorial && typeof op.editorial === 'object' && op.editorial.nombre) {
+    return String(op.editorial.nombre)
+  }
+  return null
+}
+
+function fechaOpinion(op: OpinionLibroItem): string {
+  const raw = op.fechaCreacion ?? op.fecha_creacion ?? op.createdAt ?? op.created_at
+  if (!raw) return ''
+  const fecha = new Date(raw)
+  if (Number.isNaN(fecha.getTime())) return String(raw)
+  return fecha.toLocaleDateString('es-BO', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
+}
+
+const resenasDelLibroSeleccionado = computed<OpinionLibroItem[]>(() => {
+  if (!libroResenasSeleccionado.value) return []
+  return obtenerResenasDeLibro(libroResenasSeleccionado.value)
+})
 
 function textoEditoriales(libro: LibroConEditoriales): string {
   if (!Array.isArray(libro.editoriales) || libro.editoriales.length === 0) {
@@ -222,10 +315,26 @@ function marcarImagenRota(libro: Libro, index: number) {
   brokenCovers.value[coverKey(libro, index)] = true
 }
 
+async function cargarOpiniones() {
+  try {
+    const res = await http.get(ENDPOINT_OPINIONES)
+    if (Array.isArray(res.data)) {
+      opiniones.value = res.data
+    } else if (res.data && Array.isArray(res.data.data)) {
+      opiniones.value = res.data.data
+    } else {
+      opiniones.value = []
+    }
+  } catch (error) {
+    console.error('Error al cargar opiniones para libros:', error)
+    opiniones.value = []
+  }
+}
+
 async function obtenerLista() {
   brokenCovers.value = {}
   try {
-    await libroStore.fetchLibros()
+    await Promise.all([libroStore.fetchLibros(), cargarOpiniones()])
   } catch (error) {
     console.error('Error al obtener la lista de libros:', error)
   }
@@ -383,6 +492,7 @@ defineExpose({ obtenerLista })
                 <th>ISBN</th>
                 <th>Stock</th>
                 <th>Precio</th>
+                <th class="text-center">Reseñas</th>
                 <th class="text-center">Acciones</th>
               </tr>
             </thead>
@@ -439,6 +549,18 @@ defineExpose({ obtenerLista })
                   </td>
                   <td>Bs. {{ Number(libro.precio ?? 0).toFixed(2) }}</td>
                   <td class="text-center text-nowrap">
+                    <Button
+                      v-if="obtenerResenasDeLibro(libro).length > 0"
+                      :label="`Ver reseñas (${obtenerResenasDeLibro(libro).length})`"
+                      icon="pi pi-star"
+                      size="small"
+                      outlined
+                      class="btn-resenas-pillomart"
+                      @click="abrirModalResenas(libro)"
+                    />
+                    <span v-else class="text-muted small">—</span>
+                  </td>
+                  <td class="text-center text-nowrap">
                     <template v-if="authStore.isVendedor">
                       <Button
                         icon="pi pi-pencil"
@@ -469,7 +591,7 @@ defineExpose({ obtenerLista })
                 </tr>
               </template>
               <tr v-else>
-                <td colspan="10" class="text-center text-muted py-4">
+                <td colspan="11" class="text-center text-muted py-4">
                   {{
                     buscarLibro || hayFiltrosAdicionales
                       ? `No se encontraron libros que coincidan con los filtros${buscarLibro ? ` ("${buscarLibro}")` : ''}.`
@@ -482,6 +604,47 @@ defineExpose({ obtenerLista })
         </div>
       </div>
     </div>
+
+    <!-- Modal para ver las reseñas del libro seleccionado -->
+    <Dialog
+      v-model:visible="mostrarModalResenas"
+      :header="
+        libroResenasSeleccionado
+          ? `Reseñas de: ${libroResenasSeleccionado.titulo}`
+          : 'Reseñas del libro'
+      "
+      :style="{ width: '44rem' }"
+      :breakpoints="{ '960px': '85vw', '641px': '95vw' }"
+      modal
+    >
+      <div v-if="resenasDelLibroSeleccionado.length > 0" class="d-flex flex-column gap-3">
+        <div
+          v-for="(op, idx) in resenasDelLibroSeleccionado"
+          :key="op.id ?? idx"
+          class="p-3 rounded border"
+          style="background-color: #faf7fa; border-color: #e6dce3 !important"
+        >
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+            <strong style="color: #4b3049">{{ autorOpinion(op) }}</strong>
+            <small class="text-muted">{{ fechaOpinion(op) }}</small>
+          </div>
+          <div v-if="editorialOpinion(op)" class="small text-muted mb-1">
+            Editorial: {{ editorialOpinion(op) }}
+          </div>
+          <div class="mb-2" style="font-size: 1.1rem; letter-spacing: 2px">
+            <span
+              v-for="n in 5"
+              :key="n"
+              :style="{ color: n <= estrellasOpinion(op) ? '#e5a919' : '#dcd0d7' }"
+            >
+              ★
+            </span>
+          </div>
+          <p class="mb-0" style="color: #2b2126; white-space: pre-line">{{ op.comentario }}</p>
+        </div>
+      </div>
+      <div v-else class="text-center text-muted py-3">Este libro no tiene reseñas registradas.</div>
+    </Dialog>
   </div>
 </template>
 
@@ -508,6 +671,22 @@ defineExpose({ obtenerLista })
 .custom-table th:nth-child(9),
 .custom-table td:nth-child(9) {
   width: 100px;
+}
+
+/* Columna 10: Reseñas */
+.custom-table th:nth-child(10),
+.custom-table td:nth-child(10) {
+  width: 155px;
+}
+
+.btn-resenas-pillomart {
+  color: #4b3049 !important;
+  border-color: #b08ead !important;
+}
+
+.btn-resenas-pillomart:hover {
+  background-color: #f4edf3 !important;
+  border-color: #4b3049 !important;
 }
 
 .filtro-select {
