@@ -830,74 +830,85 @@ async function guardar() {
 </template>
 
 <style scoped>
-/* Contenedor general del formulario */
+/* =========================================
+   1. CONTENEDOR GENERAL DEL FORMULARIO
+   ========================================= */
 .p-fluid {
-  color: #2b2126;
+  color: #2d1e2b;
 }
 
-/* Etiquetas y textos descriptivos */
+/* =========================================
+   2. ETIQUETAS Y TEXTOS DE APOYO
+   ========================================= */
 .form-label,
 :deep(label) {
-  color: #8f4683;
+  color: #4b3049;
   font-weight: 600;
 }
 
 :deep(small),
 .text-muted {
-  color: #75626b !important;
+  color: #6e5a65 !important;
 }
 
-/* Tarjetas de subformularios inline (Categoría, Autor, Editorial) */
-.subform-card {
-  background-color: #805772;
-  border: 1px solid #e3d5dd;
-  border-radius: 10px;
+/* =========================================
+   3. SUBFORMULARIOS RÁPIDOS (CATEGORÍA, AUTOR, EDITORIAL)
+   Recuadros con clase bg-light dentro del formulario de libro
+   ========================================= */
+.p-fluid .bg-light {
+  background-color: #f8f3f7 !important;
+  border: 1px solid #d5c1d3 !important;
+  border-left: 4px solid #a682a4 !important;
+  border-radius: 8px;
   transition:
     border-color 0.2s ease,
     box-shadow 0.2s ease;
 }
 
-.subform-card:focus-within {
-  border-color: #8c5872;
-  box-shadow: 0 4px 14px rgba(83, 42, 62, 0.08);
+.p-fluid .bg-light:focus-within {
+  border-color: #4b3049 !important;
+  box-shadow: 0 4px 12px rgba(75, 48, 73, 0.08);
 }
 
-/* Campos de texto y números (InputText / InputNumber) */
+/* =========================================
+   4. CAMPOS DE TEXTO Y NÚMEROS (INPUTTEXT / INPUTNUMBER)
+   ========================================= */
 :deep(.p-inputtext),
 :deep(.p-inputnumber-input) {
   background-color: #ffffff;
-  color: #2b2126;
-  border: 1px solid #d5c6ce;
+  color: #2d1e2b;
+  border: 1px solid #d5c1d3;
   border-radius: 8px;
   transition:
     border-color 0.2s ease,
-    box-shadow 0.2s ease,
-    background-color 0.2s ease;
+    box-shadow 0.2s ease;
 }
 
 :deep(.p-inputtext::placeholder),
 :deep(.p-inputnumber-input::placeholder) {
-  color: #9b8791;
+  color: #988590;
 }
 
 :deep(.p-inputtext:hover),
 :deep(.p-inputnumber:not(.p-disabled):hover .p-inputnumber-input) {
-  border-color: #8c5872;
+  border-color: #a682a4;
 }
 
 :deep(.p-inputtext:focus),
 :deep(.p-inputnumber-input:focus) {
-  border-color: #532a3e;
-  box-shadow: 0 0 0 0.18rem rgba(83, 42, 62, 0.18);
+  border-color: #4b3049;
+  box-shadow: 0 0 0 0.18rem rgba(166, 130, 164, 0.25);
   outline: none;
 }
 
-/* Selectores (Select y MultiSelect) */
+/* =========================================
+   5. SELECTORES Y CHIPS (SELECT / MULTISELECT)
+   ========================================= */
 :deep(.p-select),
 :deep(.p-multiselect) {
   background-color: #ffffff;
-  color: #2b2126;
-  border: 1px solid #d5c6ce;
+  color: #2d1e2b;
+  border: 1px solid #d5c1d3;
   border-radius: 8px;
   transition:
     border-color 0.2s ease,
@@ -906,133 +917,119 @@ async function guardar() {
 
 :deep(.p-select:not(.p-disabled):hover),
 :deep(.p-multiselect:not(.p-disabled):hover) {
-  border-color: #8c5872;
+  border-color: #a682a4;
 }
 
 :deep(.p-select.p-focus),
 :deep(.p-multiselect.p-focus),
 :deep(.p-select.p-open),
 :deep(.p-multiselect.p-open) {
-  border-color: #532a3e;
-  box-shadow: 0 0 0 0.18rem rgba(83, 42, 62, 0.18);
+  border-color: #4b3049;
+  box-shadow: 0 0 0 0.18rem rgba(166, 130, 164, 0.25);
 }
 
 :deep(.p-select-label),
 :deep(.p-multiselect-label) {
-  color: #2b2126;
+  color: #2d1e2b;
 }
 
 :deep(.p-select-label.p-placeholder),
 :deep(.p-multiselect-label.p-placeholder) {
-  color: #9b8791;
+  color: #988590;
 }
 
 :deep(.p-select-dropdown),
 :deep(.p-multiselect-dropdown) {
-  color: #532a3e;
+  color: #4b3049;
 }
 
-/* Chips seleccionados dentro de MultiSelect */
+/* Chips de editoriales seleccionadas */
 :deep(.p-multiselect-chip) {
-  background-color: #f3e8ee;
-  color: #4a2538;
-  border: 1px solid #dfc9d5;
+  background-color: #f3ebf2;
+  color: #4b3049;
+  border: 1px solid #d5c1d3;
   border-radius: 6px;
 }
 
 :deep(.p-multiselect-chip .p-chip-remove-icon) {
-  color: #532a3e;
+  color: #4b3049;
 }
 
-:deep(.p-multiselect-chip .p-chip-remove-icon:hover) {
-  color: #2d1420;
-}
-
-/* Menús desplegables / popups de Select y MultiSelect */
+/* Menús desplegables de opciones */
 :deep(.p-select-overlay),
 :deep(.p-multiselect-overlay) {
   background-color: #ffffff;
-  color: #2b2126;
-  border: 1px solid #dfd0d8;
+  color: #2d1e2b;
+  border: 1px solid #d5c1d3;
   border-radius: 10px;
-  box-shadow: 0 10px 25px rgba(45, 20, 32, 0.14);
+  box-shadow: 0 10px 24px rgba(75, 48, 73, 0.14);
 }
 
 :deep(.p-select-header),
 :deep(.p-multiselect-header) {
-  background-color: #faf7f9;
-  border-bottom: 1px solid #eadde4;
-  color: #3d2230;
+  background-color: #f8f3f7;
+  border-bottom: 1px solid #e6d8e4;
+  color: #4b3049;
 }
 
 :deep(.p-select-option),
 :deep(.p-multiselect-option) {
-  color: #2b2126;
+  color: #2d1e2b;
   border-radius: 6px;
   margin: 2px 6px;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
 }
 
 :deep(.p-select-option:not(.p-disabled):hover),
 :deep(.p-multiselect-option:not(.p-disabled):hover) {
-  background-color: #f5ebf0;
-  color: #4a2538;
+  background-color: #f3ebf2;
+  color: #4b3049;
 }
 
 :deep(.p-select-option.p-select-option-selected),
 :deep(.p-multiselect-option.p-multiselect-option-selected) {
-  background-color: #532a3e;
-  color: #ffffff;
-}
-
-:deep(.p-select-option.p-select-option-selected.p-focus),
-:deep(.p-multiselect-option.p-multiselect-option-selected.p-focus) {
-  background-color: #411e2f;
+  background-color: #4b3049;
   color: #ffffff;
 }
 
 :deep(.p-checkbox-checked .p-checkbox-box) {
-  background-color: #532a3e;
-  border-color: #532a3e;
+  background-color: #4b3049;
+  border-color: #4b3049;
 }
 
-/* Botones de acción y enlaces de subformulario */
+/* =========================================
+   6. BOTONES DE ACCIÓN Y SUBFORMULARIOS
+   Incluye "+ Nueva categoría/autor/editorial", cancelar y guardar
+   ========================================= */
 :deep(.p-button.p-button-text) {
-  color: #ffffff;
+  color: #4b3049;
 }
 
 :deep(.p-button.p-button-text:not(:disabled):hover) {
-  background-color: #f5ebf0;
-  color: #3b1b2b;
+  background-color: #f3ebf2;
+  color: #4b3049;
 }
 
-:deep(.p-button.p-button-info) {
-  background-color: #532a3e;
-  border-color: #532a3e;
-  color: #ffffff;
-}
-
-:deep(.p-button.p-button-info:not(:disabled):hover) {
-  background-color: #3e1d2d;
-  border-color: #3e1d2d;
-}
-
+:deep(.p-button.p-button-info),
 :deep(.p-button.p-button-success) {
-  background-color: #4a2538;
-  border-color: #4a2538;
+  background-color: #a682a4;
+  border-color: #a682a4;
   color: #ffffff;
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease;
 }
 
+:deep(.p-button.p-button-info:not(:disabled):hover),
 :deep(.p-button.p-button-success:not(:disabled):hover) {
-  background-color: #351827;
-  border-color: #351827;
+  background-color: #4b3049;
+  border-color: #4b3049;
 }
 
-/* Vista previa de portada */
+/* =========================================
+   7. VISTA PREVIA DE PORTADA
+   ========================================= */
 img.rounded.border {
-  border-color: #d8c7d0 !important;
-  background-color: #faf7f9;
+  border-color: #d5c1d3 !important;
+  background-color: #f8f3f7;
 }
 </style>

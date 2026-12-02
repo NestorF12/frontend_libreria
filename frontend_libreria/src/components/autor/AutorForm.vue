@@ -181,7 +181,7 @@ async function guardar() {
 
 .form-label,
 :deep(label) {
-  color: #3d2230;
+  color: #e6d6de;
   font-weight: 600;
 }
 

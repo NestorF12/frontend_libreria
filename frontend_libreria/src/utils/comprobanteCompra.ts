@@ -14,7 +14,12 @@ export interface DatosComprobanteCompra {
   items: ItemDetalleComprobante[]
   total: number
   observacion?: string
+  contacto?: string
+  direccionRecojo?: string
 }
+
+const CONTACTO_PREDETERMINADO = '+591 73428777'
+const DIRECCION_RECOJO_PREDETERMINADA = 'Av. Las Américas #452, Zona Central'
 
 function formatearMoneda(monto: number): string {
   return `Bs. ${Number(monto || 0).toFixed(2)}`
@@ -48,10 +53,19 @@ export function descargarComprobantePng(datos: DatosComprobanteCompra): void {
       ? datos.total
       : itemsNormalizados.reduce((acc, row) => acc + row.subtotal, 0)
 
+  const contacto = (datos.contacto ?? CONTACTO_PREDETERMINADO).trim() || CONTACTO_PREDETERMINADO
+  const direccionRecojo =
+    (datos.direccionRecojo ?? DIRECCION_RECOJO_PREDETERMINADA).trim() ||
+    DIRECCION_RECOJO_PREDETERMINADA
+
   const ancho = 760
   const altoBase = 360
   const altoFila = 46
-  const altoTotal = Math.max(540, altoBase + itemsNormalizados.length * altoFila + 120)
+  const altoBloqueRecojo = 112
+  const altoTotal = Math.max(
+    630,
+    altoBase + itemsNormalizados.length * altoFila + altoBloqueRecojo + 125,
+  )
 
   const canvas = document.createElement('canvas')
   canvas.width = ancho
@@ -191,8 +205,25 @@ export function descargarComprobantePng(datos: DatosComprobanteCompra): void {
   ctx.fillText(`TOTAL PAGADO: ${formatearMoneda(totalCalculado)}`, cardX + cardW - 36, y)
   ctx.textAlign = 'left'
 
+  // Bloque de información de contacto y lugar de recojo
+  y += 28
+  ctx.fillStyle = '#f8fafc'
+  ctx.fillRect(cardX + 28, y, cardW - 56, 86)
+  ctx.strokeStyle = '#cbd5e1'
+  ctx.lineWidth = 1.2
+  ctx.strokeRect(cardX + 28, y, cardW - 56, 86)
+
+  ctx.fillStyle = '#0f172a'
+  ctx.font = 'bold 14px sans-serif'
+  ctx.fillText('CONTACTO Y LUGAR DE RECOJO', cardX + 40, y + 22)
+
+  ctx.fillStyle = '#334155'
+  ctx.font = '14px sans-serif'
+  ctx.fillText(`Contacto: ${contacto}`, cardX + 40, y + 46)
+  ctx.fillText(`Dirección: ${direccionRecojo}`, cardX + 40, y + 70)
+
   // Nota de recojo al pie
-  y += 42
+  y += 114
   ctx.fillStyle = '#fef3c7'
   ctx.fillRect(cardX + 28, y - 18, cardW - 56, 44)
   ctx.strokeStyle = '#f59e0b'

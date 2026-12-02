@@ -66,7 +66,7 @@ async function onSubmit() {
   flex-direction: column;
   width: 100%;
   max-width: 400px;
-  background: rgba(19, 35, 47, 0.9);
+  background: rgba(134, 102, 141, 0.9);
   border-radius: 8px;
   padding: 40px;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);

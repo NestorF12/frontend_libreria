@@ -11,6 +11,7 @@ import '@/assets/css/style.css' // O el archivo principal de estilos de la plant
 
 import App from './App.vue'
 import router from './router'
+import '@/assets/magna-forms.css' //aqui estan los estilos de mis formularios de llenado
 
 const licenseKey =
   typeof import.meta.env.VITE_LICENSE_KEY === 'string'

@@ -145,6 +145,35 @@ watch(
   max-width: 1560px;
 }
 
+/* Encabezado, cuerpo y contenedor del modal en blanco (#ffffff) */
+:global(.p-dialog),
+:global(.p-dialog-header),
+:global(.p-dialog-content),
+:global(.p-dialog-footer) {
+  background-color: #ffffff !important;
+  color: #2d1e2b !important;
+  --p-dialog-background: #ffffff;
+  --p-dialog-color: #2d1e2b;
+  --p-dialog-header-background: #ffffff;
+  --p-dialog-header-color: #4b3049;
+}
+
+:global(.p-dialog-header) {
+  background-color: #ffffff !important;
+  color: #4b3049 !important;
+  border-bottom: 1px solid #e5d8e0;
+}
+
+:global(.p-dialog-title),
+:global(.p-dialog-header-icon) {
+  color: #4b3049 !important;
+}
+
+/* Fondo oscuro detrás del modal */
+:global(.p-dialog-mask) {
+  background-color: rgba(43, 33, 38, 0.5) !important;
+}
+
 /* Color personalizado del botón y efecto hover */
 .btn-custom-pillomart {
   background-color: #b08ead !important;

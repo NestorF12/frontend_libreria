@@ -1,0 +1,96 @@
+/* =========================================================
+   ESTILOS GLOBALES DE FORMULARIOS Y MODALES - MAGNABOOKS
+   ========================================================= */
+
+/* 1. Diálogos / Modales (PrimeVue) */
+.p-dialog,
+.p-dialog-header,
+.p-dialog-content,
+.p-dialog-footer {
+  background-color: #ffffff;
+  color: #2d1e2b;
+  --p-dialog-background: #ffffff;
+  --p-dialog-color: #2d1e2b;
+  --p-dialog-header-background: #ffffff;
+  --p-dialog-header-color: #4b3049;
+}
+
+.p-dialog-header {
+  background-color: #ffffff;
+  color: #4b3049;
+  border-bottom: 1px solid #e5d8e0;
+}
+
+.p-dialog-title,
+.p-dialog-header-icon {
+  color: #4b3049;
+}
+
+/* 2. Contenedor general de formularios */
+.p-fluid {
+  color: #2d1e2b;
+}
+
+.p-fluid .form-label,
+.p-fluid label {
+  color: #4b3049;
+  font-weight: 600;
+}
+
+/* 3. Subformularios rápidos inline */
+.p-fluid .subform-card,
+.p-fluid .bg-light {
+  background-color: #f8f3f7;
+  border: 1px solid #d5c1d3;
+  border-left: 4px solid #a682a4;
+  border-radius: 8px;
+}
+
+/* 4. Inputs y selectores de PrimeVue */
+.p-fluid .p-inputtext,
+.p-fluid .p-inputnumber-input,
+.p-fluid .p-select,
+.p-fluid .p-multiselect {
+  background-color: #ffffff;
+  color: #2d1e2b;
+  border: 1px solid #d5c1d3;
+  border-radius: 8px;
+}
+
+.p-fluid .p-inputtext:hover,
+.p-fluid .p-inputnumber:not(.p-disabled):hover .p-inputnumber-input,
+.p-fluid .p-select:not(.p-disabled):hover,
+.p-fluid .p-multiselect:not(.p-disabled):hover {
+  border-color: #a682a4;
+}
+
+.p-fluid .p-inputtext:focus,
+.p-fluid .p-inputnumber-input:focus,
+.p-fluid .p-select.p-focus,
+.p-fluid .p-multiselect.p-focus {
+  border-color: #4b3049;
+  box-shadow: 0 0 0 0.18rem rgba(166, 130, 164, 0.25);
+}
+
+/* 5. Botones principales y de texto dentro de formularios */
+.p-fluid .p-button.p-button-text {
+  color: #4b3049;
+}
+
+.p-fluid .p-button.p-button-text:not(:disabled):hover {
+  background-color: #f3ebf2;
+  color: #4b3049;
+}
+
+.p-fluid .p-button.p-button-info,
+.p-fluid .p-button.p-button-success {
+  background-color: #a682a4;
+  border-color: #a682a4;
+  color: #ffffff;
+}
+
+.p-fluid .p-button.p-button-info:not(:disabled):hover,
+.p-fluid .p-button.p-button-success:not(:disabled):hover {
+  background-color: #4b3049;
+  border-color: #4b3049;
+}

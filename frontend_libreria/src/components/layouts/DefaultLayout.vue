@@ -374,7 +374,7 @@ onUnmounted(() => {
         style="max-width: 1600px; margin: 0 auto"
       >
         <p class="mb-1 fw-bold" style="color: #4b3049">
-          <i class="fas fa-phone-alt me-2" style="color: #b08ead"></i> Contacto: +591 74829104
+          <i class="fas fa-phone-alt me-2" style="color: #b08ead"></i> Contacto: +591 73428777
         </p>
         <p class="mb-0" style="color: #4b3049">
           <i class="fas fa-map-marker-alt me-2" style="color: #b08ead"></i> Dirección: Av. Las
