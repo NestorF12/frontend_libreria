@@ -1,5 +1,5 @@
 // src/ventas/ventas.controller.ts
-import { Controller, Get, Post, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards, Req } from '@nestjs/common';
 import { VentasService } from './ventas.service';
 import { CreateVentaDto } from './dto/create-venta.dto';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
@@ -28,5 +28,17 @@ export class VentasController {
   @ApiOperation({ summary: 'Obtener el detalle de una venta específica por ID' })
   findOne(@Param('id') id: string) {
     return this.ventasService.findOne(+id);
+  }
+
+  @Patch(':id/cancelar')
+  @ApiOperation({ summary: 'Cancelar una compra realizada por el comprador' })
+  cancelar(@Param('id') id: string, @Req() req: { user?: { id?: number } }) {
+    return this.ventasService.cancelar(+id, req.user?.id);
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Eliminar una venta por ID' })
+  remove(@Param('id') id: string) {
+    return this.ventasService.remove(+id);
   }
 }

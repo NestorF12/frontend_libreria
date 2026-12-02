@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import http from '@/plugins/axios'
 import Button from 'primevue/button'
+import Paginator from 'primevue/paginator'
 import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
 import { useAuthStore, useLibroStore } from '@/stores/index'
@@ -131,6 +132,10 @@ const comentarioTexto = ref<string>('')
 // Filtros
 const libroFiltro = ref<string>('Todos')
 const ordenCalificacion = ref<OrdenCalificacion>('recientes')
+
+// Paginación compacta para evitar extensión vertical
+const first = ref<number>(0)
+const rows = ref<number>(4)
 
 const opcionesOrden: OpcionOrden[] = [
   { label: 'Orden: Más recientes', value: 'recientes' },
@@ -474,6 +479,10 @@ const opinionesFiltradas = computed<OpinionItem[]>(() => {
   return lista
 })
 
+const opinionesPaginadas = computed<OpinionItem[]>(() => {
+  return opinionesFiltradas.value.slice(first.value, first.value + rows.value)
+})
+
 const hayFiltrosActivos = computed<boolean>(() => {
   return libroFiltro.value !== 'Todos' || ordenCalificacion.value !== 'recientes'
 })
@@ -481,7 +490,18 @@ const hayFiltrosActivos = computed<boolean>(() => {
 function limpiarFiltros() {
   libroFiltro.value = 'Todos'
   ordenCalificacion.value = 'recientes'
+  first.value = 0
 }
+
+watch([libroFiltro, ordenCalificacion], () => {
+  first.value = 0
+})
+
+watch(opinionesFiltradas, (lista) => {
+  if (first.value >= lista.length && lista.length > 0) {
+    first.value = 0
+  }
+})
 
 async function cargarEditorialesCatalogo() {
   try {
@@ -566,6 +586,7 @@ async function cargarDatos() {
   try {
     loading.value = true
     errorMessage.value = null
+    first.value = 0
 
     if (typeof libroStore.fetchLibros === 'function' && catalogoLibros.value.length === 0) {
       await libroStore.fetchLibros()
@@ -678,6 +699,7 @@ async function enviarOpinion() {
     calificacionSeleccionada.value = 5
     libroSeleccionadoId.value = null
     editorialSeleccionadaId.value = null
+    first.value = 0
     exitoMessage.value = 'Tu opinión se guardó correctamente.'
     await cargarDatos()
   } catch (error: unknown) {
@@ -862,8 +884,8 @@ defineExpose({ cargarDatos })
         </div>
 
         <small class="text-muted">
-          Mostrando <strong>{{ opinionesFiltradas.length }}</strong> de
-          <strong>{{ opiniones.length }}</strong> opinión(es)
+          Mostrando <strong>{{ opinionesPaginadas.length }}</strong> de
+          <strong>{{ opinionesFiltradas.length }}</strong> opinión(es)
         </small>
       </div>
     </div>
@@ -875,11 +897,11 @@ defineExpose({ cargarDatos })
       </div>
     </div>
 
-    <!-- Listado en formato de bloques/tarjetas (no tabla) -->
-    <div v-else-if="opinionesFiltradas.length > 0" class="d-flex flex-column gap-3">
+    <!-- Listado paginado en formato de bloques/tarjetas -->
+    <div v-else-if="opinionesPaginadas.length > 0" class="d-flex flex-column gap-3">
       <article
-        v-for="(op, index) in opinionesFiltradas"
-        :key="op.id ?? index"
+        v-for="(op, index) in opinionesPaginadas"
+        :key="op.id ?? first + index"
         class="opinion-card p-4"
       >
         <div class="opinion-libro">Acerca de {{ obtenerNombreLibro(op) }}</div>
@@ -897,6 +919,14 @@ defineExpose({ cargarDatos })
         </div>
         <p class="opinion-comentario mb-0">{{ op.comentario }}</p>
       </article>
+
+      <Paginator
+        v-model:first="first"
+        v-model:rows="rows"
+        :totalRecords="opinionesFiltradas.length"
+        :rowsPerPageOptions="[4, 6, 10]"
+        template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
+      />
     </div>
 
     <!-- Sin resultados -->
@@ -1037,45 +1067,117 @@ defineExpose({ cargarDatos })
   min-width: 250px;
 }
 
-:deep(.p-select) {
-  background-color: #ffffff;
-  color: #2b2126;
-  border: 1px solid #d5c6ce;
+:deep(.p-textarea) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #d5c6ce !important;
   border-radius: 8px;
 }
 
+:deep(.p-textarea::placeholder) {
+  color: #6c586a !important;
+  opacity: 1;
+}
+
+:deep(.p-textarea:enabled:hover) {
+  border-color: #b08ead !important;
+}
+
+:deep(.p-textarea:enabled:focus) {
+  border-color: #4b3049 !important;
+  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18) !important;
+}
+
+:deep(.p-select) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #d5c6ce !important;
+  border-radius: 8px;
+}
+
+:deep(.p-select-label) {
+  color: #2b2126 !important;
+}
+
+:deep(.p-select-label.p-placeholder) {
+  color: #6c586a !important;
+}
+
+:deep(.p-select-dropdown) {
+  color: #4b3049 !important;
+}
+
 :deep(.p-select:not(.p-disabled):hover) {
-  border-color: #b08ead;
+  border-color: #b08ead !important;
 }
 
 :deep(.p-select.p-focus),
 :deep(.p-select.p-open) {
-  border-color: #4b3049;
-  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18);
+  border-color: #4b3049 !important;
+  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18) !important;
 }
 
 :deep(.p-select-overlay) {
-  background-color: #ffffff;
-  color: #2b2126;
-  border: 1px solid #dfd0d8;
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #dfd0d8 !important;
   border-radius: 10px;
   box-shadow: 0 10px 25px rgba(45, 20, 32, 0.14);
 }
 
+:deep(.p-select-filter) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #d5c6ce !important;
+}
+
 :deep(.p-select-option) {
-  color: #2b2126;
+  color: #2b2126 !important;
   border-radius: 6px;
   margin: 2px 6px;
 }
 
 :deep(.p-select-option:not(.p-disabled):hover) {
-  background-color: #f4edf3;
-  color: #4b3049;
+  background-color: #f4edf3 !important;
+  color: #4b3049 !important;
 }
 
 :deep(.p-select-option.p-select-option-selected) {
-  background-color: #4b3049;
-  color: #ffffff;
+  background-color: #4b3049 !important;
+  color: #ffffff !important;
+}
+
+:deep(.p-paginator) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #e6dce3 !important;
+  border-radius: 8px;
+  padding: 0.65rem 1rem;
+}
+
+:deep(.p-paginator-page),
+:deep(.p-paginator-first),
+:deep(.p-paginator-prev),
+:deep(.p-paginator-next),
+:deep(.p-paginator-last) {
+  color: #4b3049 !important;
+  border-radius: 8px;
+  min-width: 2.25rem;
+  height: 2.25rem;
+}
+
+:deep(.p-paginator-page:not(.p-disabled):hover),
+:deep(.p-paginator-first:not(.p-disabled):hover),
+:deep(.p-paginator-prev:not(.p-disabled):hover),
+:deep(.p-paginator-next:not(.p-disabled):hover),
+:deep(.p-paginator-last:not(.p-disabled):hover) {
+  background-color: #f4edf3 !important;
+  color: #4b3049 !important;
+}
+
+:deep(.p-paginator-page.p-paginator-page-selected) {
+  background-color: #4b3049 !important;
+  color: #ffffff !important;
 }
 
 .btn-reset-filter {

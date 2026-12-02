@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import http from '@/plugins/axios'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
+import Paginator from 'primevue/paginator'
 import Select from 'primevue/select'
 import type { Usuario } from '@/models/usuario'
 
@@ -14,9 +15,24 @@ type CriterioUsuario =
   | 'sesiones_antiguas'
   | 'eliminados'
 
+type FiltroRolUsuario = 'todos' | 'cliente' | 'administrador'
+
+type OrdenAlfabeticoUsuario =
+  'sin_orden' | 'nombre_asc' | 'nombre_desc' | 'email_asc' | 'email_desc'
+
 interface OpcionFiltroUsuario {
   label: string
   value: CriterioUsuario
+}
+
+interface OpcionRolUsuario {
+  label: string
+  value: FiltroRolUsuario
+}
+
+interface OpcionOrdenUsuario {
+  label: string
+  value: OrdenAlfabeticoUsuario
 }
 
 const ENDPOINT = 'usuarios'
@@ -27,6 +43,12 @@ const errorMessage = ref<string | null>(null)
 
 const buscarTexto = ref<string>('')
 const criterioSeleccionado = ref<CriterioUsuario>('todos')
+const rolSeleccionado = ref<FiltroRolUsuario>('todos')
+const ordenAlfabetico = ref<OrdenAlfabeticoUsuario>('sin_orden')
+
+// Paginación compacta para evitar extensión vertical
+const first = ref<number>(0)
+const rows = ref<number>(8)
 
 const opcionesFiltro: OpcionFiltroUsuario[] = [
   { label: 'Todos los usuarios', value: 'todos' },
@@ -37,7 +59,55 @@ const opcionesFiltro: OpcionFiltroUsuario[] = [
   { label: 'Eliminados', value: 'eliminados' },
 ]
 
+const opcionesRol: OpcionRolUsuario[] = [
+  { label: 'Rol: Todos', value: 'todos' },
+  { label: 'Cliente', value: 'cliente' },
+  { label: 'Administrador', value: 'administrador' },
+]
+
+const opcionesOrdenAlfabetico: OpcionOrdenUsuario[] = [
+  { label: 'Alfabético: Normal', value: 'sin_orden' },
+  { label: 'Nombre (A - Z)', value: 'nombre_asc' },
+  { label: 'Nombre (Z - A)', value: 'nombre_desc' },
+  { label: 'Correo (A - Z)', value: 'email_asc' },
+  { label: 'Correo (Z - A)', value: 'email_desc' },
+]
+
 type RegistroUsuario = Usuario & Record<string, unknown>
+
+function obtenerRolRaw(usuario: Usuario): string {
+  const reg = usuario as RegistroUsuario
+  const candidato =
+    reg.rol ??
+    reg.role ??
+    reg.tipoUsuario ??
+    reg.tipo_usuario ??
+    (typeof reg.rolObj === 'object' && reg.rolObj !== null
+      ? (reg.rolObj as Record<string, unknown>).nombre
+      : '')
+  return String(candidato ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+}
+
+function coincideConRol(usuario: Usuario, filtroRol: FiltroRolUsuario): boolean {
+  if (filtroRol === 'todos') return true
+  const rol = obtenerRolRaw(usuario)
+
+  if (filtroRol === 'cliente') {
+    return (
+      rol === 'cliente' ||
+      rol === 'comprador' ||
+      rol === 'user' ||
+      rol === 'usuario' ||
+      rol.includes('client')
+    )
+  }
+
+  return rol === 'administrador' || rol === 'admin' || rol === 'vendedor' || rol.includes('admin')
+}
 
 function obtenerFechaRaw(usuario: Usuario, claves: string[]): string | Date | null {
   const reg = usuario as RegistroUsuario
@@ -107,6 +177,10 @@ const usuariosProcesados = computed<Usuario[]>(() => {
   const consulta = buscarTexto.value.trim().toLowerCase()
 
   let lista = usuarios.value.filter((usuario) => {
+    if (!coincideConRol(usuario, rolSeleccionado.value)) {
+      return false
+    }
+
     if (criterioSeleccionado.value === 'eliminados' && !estaEliminado(usuario)) {
       return false
     }
@@ -116,7 +190,7 @@ const usuariosProcesados = computed<Usuario[]>(() => {
     const nombre = (usuario.nombre ?? '').toLowerCase()
     const email = (usuario.email ?? '').toLowerCase()
     const telefono = (usuario.telefono ?? '').toLowerCase()
-    const rol = String((usuario as RegistroUsuario).rol ?? '').toLowerCase()
+    const rol = obtenerRolRaw(usuario)
 
     return (
       nombre.includes(consulta) ||
@@ -127,6 +201,29 @@ const usuariosProcesados = computed<Usuario[]>(() => {
   })
 
   lista = [...lista]
+  const comparar = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base' })
+
+  if (ordenAlfabetico.value !== 'sin_orden') {
+    return lista.sort((a, b) => {
+      const nombreA = (a.nombre ?? '').trim()
+      const nombreB = (b.nombre ?? '').trim()
+      const emailA = (a.email ?? '').trim()
+      const emailB = (b.email ?? '').trim()
+
+      switch (ordenAlfabetico.value) {
+        case 'nombre_asc':
+          return comparar(nombreA, nombreB) || comparar(emailA, emailB)
+        case 'nombre_desc':
+          return comparar(nombreB, nombreA) || comparar(emailB, emailA)
+        case 'email_asc':
+          return comparar(emailA, emailB) || comparar(nombreA, nombreB)
+        case 'email_desc':
+          return comparar(emailB, emailA) || comparar(nombreB, nombreA)
+        default:
+          return 0
+      }
+    })
+  }
 
   switch (criterioSeleccionado.value) {
     case 'recientes_creados':
@@ -160,19 +257,42 @@ const usuariosProcesados = computed<Usuario[]>(() => {
   }
 })
 
+const usuariosPaginados = computed<Usuario[]>(() => {
+  return usuariosProcesados.value.slice(first.value, first.value + rows.value)
+})
+
 const hayFiltrosActivos = computed<boolean>(() => {
-  return buscarTexto.value.trim().length > 0 || criterioSeleccionado.value !== 'todos'
+  return (
+    buscarTexto.value.trim().length > 0 ||
+    criterioSeleccionado.value !== 'todos' ||
+    rolSeleccionado.value !== 'todos' ||
+    ordenAlfabetico.value !== 'sin_orden'
+  )
 })
 
 function limpiarFiltros() {
   buscarTexto.value = ''
   criterioSeleccionado.value = 'todos'
+  rolSeleccionado.value = 'todos'
+  ordenAlfabetico.value = 'sin_orden'
+  first.value = 0
 }
+
+watch([buscarTexto, criterioSeleccionado, rolSeleccionado, ordenAlfabetico], () => {
+  first.value = 0
+})
+
+watch(usuariosProcesados, (lista) => {
+  if (first.value >= lista.length && lista.length > 0) {
+    first.value = 0
+  }
+})
 
 async function obtenerLista() {
   try {
     loading.value = true
     errorMessage.value = null
+    first.value = 0
     const response = await http.get(ENDPOINT)
 
     if (Array.isArray(response.data)) {
@@ -234,7 +354,7 @@ defineExpose({ obtenerLista })
         class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-4 py-3 border-bottom search-bar-box"
       >
         <div class="d-flex flex-wrap gap-2 flex-grow-1 align-items-center">
-          <div class="d-flex gap-2 flex-grow-1" style="min-width: 230px; max-width: 360px">
+          <div class="d-flex gap-2 flex-grow-1" style="min-width: 220px; max-width: 340px">
             <InputText
               v-model="buscarTexto"
               placeholder="Buscar por nombre, correo, teléfono o rol..."
@@ -249,6 +369,24 @@ defineExpose({ obtenerLista })
               @click="buscarTexto = ''"
             />
           </div>
+
+          <Select
+            v-model="rolSeleccionado"
+            :options="opcionesRol"
+            optionLabel="label"
+            optionValue="value"
+            placeholder="Rol de usuario"
+            class="filtro-rol"
+          />
+
+          <Select
+            v-model="ordenAlfabetico"
+            :options="opcionesOrdenAlfabetico"
+            optionLabel="label"
+            optionValue="value"
+            placeholder="Orden alfabético"
+            class="filtro-orden"
+          />
 
           <Select
             v-model="criterioSeleccionado"
@@ -271,8 +409,8 @@ defineExpose({ obtenerLista })
         </div>
 
         <small class="text-muted">
-          Mostrando <strong>{{ usuariosProcesados.length }}</strong> de
-          <strong>{{ usuarios.length }}</strong> usuario(s)
+          Mostrando <strong>{{ usuariosPaginados.length }}</strong> de
+          <strong>{{ usuariosProcesados.length }}</strong> usuario(s)
         </small>
       </div>
 
@@ -305,9 +443,12 @@ defineExpose({ obtenerLista })
               </tr>
             </thead>
             <tbody>
-              <template v-if="usuariosProcesados && usuariosProcesados.length > 0">
-                <tr v-for="(usuario, index) in usuariosProcesados" :key="usuario.id || index">
-                  <td>{{ index + 1 }}</td>
+              <template v-if="usuariosPaginados && usuariosPaginados.length > 0">
+                <tr
+                  v-for="(usuario, index) in usuariosPaginados"
+                  :key="usuario.id || first + index"
+                >
+                  <td>{{ first + index + 1 }}</td>
                   <td class="fw-bold" style="color: #4b3049">{{ usuario.nombre }}</td>
                   <td>{{ usuario.telefono || 'S/N' }}</td>
                   <td>{{ usuario.email }}</td>
@@ -357,6 +498,15 @@ defineExpose({ obtenerLista })
               </tr>
             </tbody>
           </table>
+
+          <Paginator
+            v-if="usuariosProcesados.length > 0"
+            v-model:first="first"
+            v-model:rows="rows"
+            :totalRecords="usuariosProcesados.length"
+            :rowsPerPageOptions="[5, 8, 10, 15]"
+            template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
+          />
         </div>
       </div>
     </div>
@@ -377,49 +527,123 @@ defineExpose({ obtenerLista })
   background-color: #faf7fa;
 }
 
+.filtro-rol {
+  min-width: 165px;
+}
+
+.filtro-orden {
+  min-width: 185px;
+}
+
 .filtro-select {
   min-width: 220px;
 }
 
-:deep(.p-select) {
-  background-color: #ffffff;
-  color: #2b2126;
-  border: 1px solid #d5c6ce;
+:deep(.p-inputtext) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #d5c6ce !important;
   border-radius: 8px;
 }
 
+:deep(.p-inputtext::placeholder) {
+  color: #6c586a !important;
+  opacity: 1;
+}
+
+:deep(.p-inputtext:enabled:hover) {
+  border-color: #b08ead !important;
+}
+
+:deep(.p-inputtext:enabled:focus) {
+  border-color: #4b3049 !important;
+  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18) !important;
+}
+
+:deep(.p-select) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #d5c6ce !important;
+  border-radius: 8px;
+}
+
+:deep(.p-select-label) {
+  color: #2b2126 !important;
+}
+
+:deep(.p-select-label.p-placeholder) {
+  color: #6c586a !important;
+}
+
+:deep(.p-select-dropdown) {
+  color: #4b3049 !important;
+}
+
 :deep(.p-select:not(.p-disabled):hover) {
-  border-color: #b08ead;
+  border-color: #b08ead !important;
 }
 
 :deep(.p-select.p-focus),
 :deep(.p-select.p-open) {
-  border-color: #4b3049;
-  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18);
+  border-color: #4b3049 !important;
+  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18) !important;
 }
 
 :deep(.p-select-overlay) {
-  background-color: #ffffff;
-  color: #2b2126;
-  border: 1px solid #dfd0d8;
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #dfd0d8 !important;
   border-radius: 10px;
   box-shadow: 0 10px 25px rgba(45, 20, 32, 0.14);
 }
 
 :deep(.p-select-option) {
-  color: #2b2126;
+  color: #2b2126 !important;
   border-radius: 6px;
   margin: 2px 6px;
 }
 
 :deep(.p-select-option:not(.p-disabled):hover) {
-  background-color: #f4edf3;
-  color: #4b3049;
+  background-color: #f4edf3 !important;
+  color: #4b3049 !important;
 }
 
 :deep(.p-select-option.p-select-option-selected) {
-  background-color: #4b3049;
-  color: #ffffff;
+  background-color: #4b3049 !important;
+  color: #ffffff !important;
+}
+
+:deep(.p-paginator) {
+  background-color: #faf7fa !important;
+  color: #2b2126 !important;
+  border-top: 1px solid #e6dce3 !important;
+  border-radius: 0 0 8px 8px;
+  padding: 0.65rem 1rem;
+}
+
+:deep(.p-paginator-page),
+:deep(.p-paginator-first),
+:deep(.p-paginator-prev),
+:deep(.p-paginator-next),
+:deep(.p-paginator-last) {
+  color: #4b3049 !important;
+  border-radius: 8px;
+  min-width: 2.25rem;
+  height: 2.25rem;
+}
+
+:deep(.p-paginator-page:not(.p-disabled):hover),
+:deep(.p-paginator-first:not(.p-disabled):hover),
+:deep(.p-paginator-prev:not(.p-disabled):hover),
+:deep(.p-paginator-next:not(.p-disabled):hover),
+:deep(.p-paginator-last:not(.p-disabled):hover) {
+  background-color: #f4edf3 !important;
+  color: #4b3049 !important;
+}
+
+:deep(.p-paginator-page.p-paginator-page-selected) {
+  background-color: #4b3049 !important;
+  color: #ffffff !important;
 }
 
 .btn-reset-filter {

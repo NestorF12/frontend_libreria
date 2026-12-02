@@ -4,6 +4,7 @@ import http from '@/plugins/axios'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
+import Paginator from 'primevue/paginator'
 import Select from 'primevue/select'
 import type { Libro } from '@/models/libro'
 import { useAuthStore, useLibroStore } from '@/stores/index'
@@ -72,6 +73,10 @@ const filtroAgotados = ref<FiltroAgotados>('todos')
 const autorFiltro = ref<string>('Todos')
 const ordenPrecio = ref<OrdenPrecio>('sin_orden')
 const filtroCantidad = ref<FiltroCantidad>('todos')
+
+// Paginación compacta para evitar extensión vertical
+const first = ref<number>(0)
+const rows = ref<number>(8)
 
 const opcionesAlfabetico: OpcionSelect<OrdenAlfabetico>[] = [
   { label: 'Alfabético (A - Z)', value: 'titulo_asc' },
@@ -276,6 +281,10 @@ const librosFiltrados = computed<LibroConEditoriales[]>(() => {
   return ordenados
 })
 
+const librosPaginados = computed<LibroConEditoriales[]>(() => {
+  return librosFiltrados.value.slice(first.value, first.value + rows.value)
+})
+
 const hayFiltrosAdicionales = computed<boolean>(() => {
   return (
     ordenAlfabetico.value !== 'titulo_asc' ||
@@ -293,7 +302,21 @@ function limpiarTodosLosFiltros() {
   autorFiltro.value = 'Todos'
   ordenPrecio.value = 'sin_orden'
   filtroCantidad.value = 'todos'
+  first.value = 0
 }
+
+watch(
+  [buscarLibro, ordenAlfabetico, filtroAgotados, autorFiltro, ordenPrecio, filtroCantidad],
+  () => {
+    first.value = 0
+  },
+)
+
+watch(librosFiltrados, (lista) => {
+  if (first.value >= lista.length && lista.length > 0) {
+    first.value = 0
+  }
+})
 
 watch([filtroAgotados, filtroCantidad], () => {
   if (autorFiltro.value !== 'Todos' && !opcionesAutores.value.includes(autorFiltro.value)) {
@@ -333,6 +356,7 @@ async function cargarOpiniones() {
 
 async function obtenerLista() {
   brokenCovers.value = {}
+  first.value = 0
   try {
     await Promise.all([libroStore.fetchLibros(), cargarOpiniones()])
   } catch (error) {
@@ -463,8 +487,8 @@ defineExpose({ obtenerLista })
         </div>
 
         <small class="text-muted text-nowrap">
-          Mostrando <strong>{{ librosFiltrados.length }}</strong> de
-          <strong>{{ libros.length }}</strong> libro(s)
+          Mostrando <strong>{{ librosPaginados.length }}</strong> de
+          <strong>{{ librosFiltrados.length }}</strong> libro(s)
         </small>
       </div>
 
@@ -497,20 +521,20 @@ defineExpose({ obtenerLista })
               </tr>
             </thead>
             <tbody>
-              <template v-if="librosFiltrados && librosFiltrados.length > 0">
+              <template v-if="librosPaginados && librosPaginados.length > 0">
                 <tr
-                  v-for="(libro, index) in librosFiltrados"
-                  :key="libro.id || index"
+                  v-for="(libro, index) in librosPaginados"
+                  :key="libro.id || first + index"
                   :class="{ 'row-agotado': esAgotado(libro) }"
                 >
-                  <td>{{ index + 1 }}</td>
+                  <td>{{ first + index + 1 }}</td>
                   <td>
                     <img
-                      v-if="mostrarPortada(libro, index)"
+                      v-if="mostrarPortada(libro, first + index)"
                       :src="libro.portada!.trim()"
                       :alt="`Portada de ${libro.titulo}`"
                       class="book-cover-thumb rounded shadow-sm"
-                      @error="marcarImagenRota(libro, index)"
+                      @error="marcarImagenRota(libro, first + index)"
                     />
                     <div
                       v-else
@@ -601,6 +625,15 @@ defineExpose({ obtenerLista })
               </tr>
             </tbody>
           </table>
+
+          <Paginator
+            v-if="librosFiltrados.length > 0"
+            v-model:first="first"
+            v-model:rows="rows"
+            :totalRecords="librosFiltrados.length"
+            :rowsPerPageOptions="[5, 8, 10, 15]"
+            template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
+          />
         </div>
       </div>
     </div>
@@ -714,21 +747,54 @@ defineExpose({ obtenerLista })
   min-width: 210px;
 }
 
-:deep(.p-select) {
-  background-color: #ffffff;
-  color: #2b2126;
-  border: 1px solid #d5c6ce;
+:deep(.p-inputtext) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #d5c6ce !important;
   border-radius: 8px;
 }
 
+:deep(.p-inputtext::placeholder) {
+  color: #6c586a !important;
+  opacity: 1;
+}
+
+:deep(.p-inputtext:enabled:hover) {
+  border-color: #b08ead !important;
+}
+
+:deep(.p-inputtext:enabled:focus) {
+  border-color: #4b3049 !important;
+  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18) !important;
+}
+
+:deep(.p-select) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #d5c6ce !important;
+  border-radius: 8px;
+}
+
+:deep(.p-select-label) {
+  color: #2b2126 !important;
+}
+
+:deep(.p-select-label.p-placeholder) {
+  color: #6c586a !important;
+}
+
+:deep(.p-select-dropdown) {
+  color: #4b3049 !important;
+}
+
 :deep(.p-select:not(.p-disabled):hover) {
-  border-color: #b08ead;
+  border-color: #b08ead !important;
 }
 
 :deep(.p-select.p-focus),
 :deep(.p-select.p-open) {
-  border-color: #4b3049;
-  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18);
+  border-color: #4b3049 !important;
+  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18) !important;
 }
 
 :deep(.p-select-overlay) {
@@ -753,6 +819,39 @@ defineExpose({ obtenerLista })
 :deep(.p-select-option.p-select-option-selected) {
   background-color: #4b3049;
   color: #ffffff;
+}
+
+:deep(.p-paginator) {
+  background-color: #faf7fa !important;
+  color: #2b2126 !important;
+  border-top: 1px solid #e6dce3 !important;
+  border-radius: 0 0 8px 8px;
+  padding: 0.65rem 1rem;
+}
+
+:deep(.p-paginator-page),
+:deep(.p-paginator-first),
+:deep(.p-paginator-prev),
+:deep(.p-paginator-next),
+:deep(.p-paginator-last) {
+  color: #4b3049 !important;
+  border-radius: 8px;
+  min-width: 2.25rem;
+  height: 2.25rem;
+}
+
+:deep(.p-paginator-page:not(.p-disabled):hover),
+:deep(.p-paginator-first:not(.p-disabled):hover),
+:deep(.p-paginator-prev:not(.p-disabled):hover),
+:deep(.p-paginator-next:not(.p-disabled):hover),
+:deep(.p-paginator-last:not(.p-disabled):hover) {
+  background-color: #f4edf3 !important;
+  color: #4b3049 !important;
+}
+
+:deep(.p-paginator-page.p-paginator-page-selected) {
+  background-color: #4b3049 !important;
+  color: #ffffff !important;
 }
 
 .btn-reset-filter {

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import http from '@/plugins/axios'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
+import Paginator from 'primevue/paginator'
 import type { Categoria } from '@/models/categoria'
 import { useAuthStore } from '@/stores/index'
 import { useBuscador } from '@/composables/useBuscador'
@@ -14,16 +15,35 @@ const loading = ref<boolean>(true)
 const errorMessage = ref<string | null>(null)
 const authStore = useAuthStore()
 
+// Paginación compacta para evitar extensión vertical
+const first = ref<number>(0)
+const rows = ref<number>(8)
+
 const {
   termino: buscarCategoria,
   itemsFiltrados: categoriasFiltradas,
   limpiarBusqueda: limpiarCategoria,
 } = useBuscador(categorias, (categoria) => [categoria.nombre, categoria.descripcion])
 
+const categoriasPaginadas = computed<Categoria[]>(() => {
+  return categoriasFiltradas.value.slice(first.value, first.value + rows.value)
+})
+
+watch(buscarCategoria, () => {
+  first.value = 0
+})
+
+watch(categoriasFiltradas, (lista) => {
+  if (first.value >= lista.length && lista.length > 0) {
+    first.value = 0
+  }
+})
+
 async function obtenerLista() {
   try {
     loading.value = true
     errorMessage.value = null
+    first.value = 0
     const response = await http.get(ENDPOINT)
 
     if (Array.isArray(response.data)) {
@@ -102,8 +122,8 @@ defineExpose({ obtenerLista })
         </div>
 
         <small class="text-muted">
-          Mostrando <strong>{{ categoriasFiltradas.length }}</strong> de
-          <strong>{{ categorias.length }}</strong> categoría(s)
+          Mostrando <strong>{{ categoriasPaginadas.length }}</strong> de
+          <strong>{{ categoriasFiltradas.length }}</strong> categoría(s)
         </small>
       </div>
 
@@ -129,9 +149,12 @@ defineExpose({ obtenerLista })
               </tr>
             </thead>
             <tbody>
-              <template v-if="categoriasFiltradas && categoriasFiltradas.length > 0">
-                <tr v-for="(categoria, index) in categoriasFiltradas" :key="categoria.id || index">
-                  <td>{{ index + 1 }}</td>
+              <template v-if="categoriasPaginadas && categoriasPaginadas.length > 0">
+                <tr
+                  v-for="(categoria, index) in categoriasPaginadas"
+                  :key="categoria.id || first + index"
+                >
+                  <td>{{ first + index + 1 }}</td>
                   <td class="fw-bold" style="color: #4b3049">{{ categoria.nombre }}</td>
                   <td>{{ categoria.descripcion || 'Sin descripción' }}</td>
                   <td v-if="authStore.isVendedor" class="text-center text-nowrap">
@@ -163,6 +186,15 @@ defineExpose({ obtenerLista })
               </tr>
             </tbody>
           </table>
+
+          <Paginator
+            v-if="categoriasFiltradas.length > 0"
+            v-model:first="first"
+            v-model:rows="rows"
+            :totalRecords="categoriasFiltradas.length"
+            :rowsPerPageOptions="[5, 8, 10, 15]"
+            template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
+          />
         </div>
       </div>
     </div>
@@ -181,6 +213,60 @@ defineExpose({ obtenerLista })
 
 .search-bar-box {
   background-color: #faf7fa;
+}
+
+:deep(.p-inputtext) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #d5c6ce !important;
+  border-radius: 8px;
+}
+
+:deep(.p-inputtext::placeholder) {
+  color: #6c586a !important;
+  opacity: 1;
+}
+
+:deep(.p-inputtext:enabled:hover) {
+  border-color: #b08ead !important;
+}
+
+:deep(.p-inputtext:enabled:focus) {
+  border-color: #4b3049 !important;
+  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18) !important;
+}
+
+:deep(.p-paginator) {
+  background-color: #faf7fa !important;
+  color: #2b2126 !important;
+  border-top: 1px solid #e6dce3 !important;
+  border-radius: 0 0 8px 8px;
+  padding: 0.65rem 1rem;
+}
+
+:deep(.p-paginator-page),
+:deep(.p-paginator-first),
+:deep(.p-paginator-prev),
+:deep(.p-paginator-next),
+:deep(.p-paginator-last) {
+  color: #4b3049 !important;
+  border-radius: 8px;
+  min-width: 2.25rem;
+  height: 2.25rem;
+}
+
+:deep(.p-paginator-page:not(.p-disabled):hover),
+:deep(.p-paginator-first:not(.p-disabled):hover),
+:deep(.p-paginator-prev:not(.p-disabled):hover),
+:deep(.p-paginator-next:not(.p-disabled):hover),
+:deep(.p-paginator-last:not(.p-disabled):hover) {
+  background-color: #f4edf3 !important;
+  color: #4b3049 !important;
+}
+
+:deep(.p-paginator-page.p-paginator-page-selected) {
+  background-color: #4b3049 !important;
+  color: #ffffff !important;
 }
 
 .btn-refresh-pillomart {

@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   HttpException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -119,6 +120,74 @@ export class VentasService {
     }
   }
 
+  async cancelar(id: number, usuarioId?: number): Promise<Venta> {
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const venta = await queryRunner.manager.findOne(Venta, {
+        where: { id },
+        relations: {
+          usuario: true,
+          detalles: {
+            libro: true,
+          },
+        },
+      });
+
+      if (!venta) {
+        throw new NotFoundException(`Venta con ID ${id} no encontrada`);
+      }
+
+      if (usuarioId && venta.usuario?.id && venta.usuario.id !== usuarioId) {
+        throw new ForbiddenException('No tienes permiso para cancelar esta compra');
+      }
+
+      const estadoActual = (venta.estado ?? '').trim().toLowerCase();
+      if (
+        estadoActual === 'cancelado' ||
+        estadoActual === 'cancelada' ||
+        estadoActual === 'anulado'
+      ) {
+        throw new BadRequestException('Esta compra ya fue cancelada');
+      }
+
+      // Devolver stock de cada libro incluido en la venta cancelada
+      for (const detalle of venta.detalles ?? []) {
+        const libroId = detalle.libro?.id ?? detalle.libro?.id;
+        if (!libroId) continue;
+
+        const libro = await queryRunner.manager
+          .createQueryBuilder(Libro, 'libro')
+          .setLock('pessimistic_write')
+          .where('libro.id = :id', { id: libroId })
+          .getOne();
+
+        if (libro) {
+          libro.stock = Number(libro.stock) + Number(detalle.cantidad ?? 0);
+          await queryRunner.manager.save(Libro, libro);
+        }
+      }
+
+      venta.estado = 'cancelado';
+      const ventaActualizada = await queryRunner.manager.save(Venta, venta);
+
+      await queryRunner.commitTransaction();
+      return ventaActualizada;
+    } catch (error: any) {
+      await queryRunner.rollbackTransaction();
+
+      if (error instanceof HttpException) {
+        throw error;
+      }
+
+      throw new BadRequestException(`Error al cancelar la compra: ${error.message}`);
+    } finally {
+      await queryRunner.release();
+    }
+  }
+
   async findAll(): Promise<Venta[]> {
     return await this.ventaRepository.find({
       relations: {
@@ -146,5 +215,69 @@ export class VentasService {
     }
 
     return venta;
+  }
+  async remove(id: number): Promise<{ message: string; id: number }> {
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const venta = await queryRunner.manager.findOne(Venta, {
+        where: { id },
+        relations: {
+          detalles: {
+            libro: true,
+          },
+        },
+      });
+
+      if (!venta) {
+        throw new NotFoundException(`Venta con ID ${id} no encontrada`);
+      }
+
+      const estadoActual = (venta.estado ?? '').trim().toLowerCase();
+      const yaEstabaCancelada =
+        estadoActual === 'cancelado' ||
+        estadoActual === 'cancelada' ||
+        estadoActual === 'anulado';
+
+      // Si no estaba cancelada, devolver stock antes de eliminar
+      if (!yaEstabaCancelada) {
+        for (const detalle of venta.detalles ?? []) {
+          const libroId = detalle.libro?.id;
+          if (!libroId) continue;
+
+          const libro = await queryRunner.manager
+            .createQueryBuilder(Libro, 'libro')
+            .setLock('pessimistic_write')
+            .where('libro.id = :id', { id: libroId })
+            .getOne();
+
+          if (libro) {
+            libro.stock = Number(libro.stock) + Number(detalle.cantidad ?? 0);
+            await queryRunner.manager.save(Libro, libro);
+          }
+        }
+      }
+
+      if (venta.detalles && venta.detalles.length > 0) {
+        await queryRunner.manager.remove(DetalleVenta, venta.detalles);
+      }
+
+      await queryRunner.manager.remove(Venta, venta);
+      await queryRunner.commitTransaction();
+
+      return { message: 'Venta eliminada correctamente', id };
+    } catch (error: any) {
+      await queryRunner.rollbackTransaction();
+
+      if (error instanceof HttpException) {
+        throw error;
+      }
+
+      throw new BadRequestException(`Error al eliminar la venta: ${error.message}`);
+    } finally {
+      await queryRunner.release();
+    }
   }
 }

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import http from '@/plugins/axios'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
+import Paginator from 'primevue/paginator'
 import type { Libro } from '@/models/libro'
 import { useAuthStore } from '@/stores/index'
 import { useCarritoStore } from '@/stores/carrito'
@@ -20,6 +21,10 @@ const loading = ref<boolean>(true)
 const errorMessage = ref<string | null>(null)
 const addedId = ref<number | null>(null)
 const filtroDisponibilidad = ref<'todos' | 'disponibles'>('todos')
+
+// Paginación compacta para evitar extensión vertical
+const first = ref<number>(0)
+const rows = ref<number>(4)
 
 function nombreAutor(libro: Libro): string {
   if (!libro.autor) return ''
@@ -43,7 +48,7 @@ const {
 
 const hayBusquedaActiva = computed(() => normalizarTexto(busquedaGeneral.value).length > 0)
 
-const librosRecientes = computed(() => {
+const librosOrdenados = computed(() => {
   const copia = [...libros.value]
   copia.sort((a, b) => {
     if (a.createdAt && b.createdAt) {
@@ -52,15 +57,29 @@ const librosRecientes = computed(() => {
     }
     return (b.id ?? 0) - (a.id ?? 0)
   })
-  return copia.slice(0, 8)
+  return copia
 })
 
 const librosMostrados = computed(() => {
-  const base = hayBusquedaActiva.value ? coincidenciasCatalogo.value : librosRecientes.value
+  const base = hayBusquedaActiva.value ? coincidenciasCatalogo.value : librosOrdenados.value
   if (filtroDisponibilidad.value === 'disponibles') {
     return base.filter((libro) => (libro.stock ?? 0) > 0)
   }
   return base
+})
+
+const librosPaginados = computed(() => {
+  return librosMostrados.value.slice(first.value, first.value + rows.value)
+})
+
+watch([busquedaGeneral, filtroDisponibilidad], () => {
+  first.value = 0
+})
+
+watch(librosMostrados, (lista) => {
+  if (first.value >= lista.length && lista.length > 0) {
+    first.value = 0
+  }
 })
 
 function coverKey(libro: Libro, index: number): string {
@@ -105,6 +124,7 @@ async function cargarLibrosRecientes() {
     loading.value = true
     errorMessage.value = null
     brokenCovers.value = {}
+    first.value = 0
 
     const response = await http.get(ENDPOINT)
     if (Array.isArray(response.data)) {
@@ -168,14 +188,12 @@ onMounted(() => {
                 Buscador general de libros (sin necesidad de cuenta)
               </label>
               <div class="d-flex gap-2">
-                <span class="p-input-icon-left w-100">
-                  <InputText
-                    id="buscador-general-home"
-                    v-model="busquedaGeneral"
-                    placeholder="Escribe título, autor, categoría o ISBN para verificar si lo tenemos..."
-                    class="w-100"
-                  />
-                </span>
+                <InputText
+                  id="buscador-general-home"
+                  v-model="busquedaGeneral"
+                  placeholder="Escribe título, autor, categoría o ISBN para verificar si lo tenemos..."
+                  class="w-100"
+                />
                 <Button
                   v-if="hayBusquedaActiva"
                   icon="pi pi-times"
@@ -213,11 +231,12 @@ onMounted(() => {
           >
             <span v-if="hayBusquedaActiva">
               Resultados para <strong>"{{ busquedaGeneral }}"</strong>:
-              <strong>{{ librosMostrados.length }}</strong> coincidencia(s) en todo el catálogo.
+              <strong>{{ librosMostrados.length }}</strong> coincidencia(s) en el catálogo.
             </span>
             <span v-else>
-              Mostrando los <strong>{{ librosMostrados.length }}</strong> libros más recientes.
-              Escribe arriba para buscar en todo el catálogo.
+              Mostrando <strong>{{ librosPaginados.length }}</strong> de
+              <strong>{{ librosMostrados.length }}</strong> libro(s) recientes. Escribe arriba para
+              buscar en todo el catálogo.
             </span>
             <span v-if="!authStore.token">
               ¿Quieres comprar? Inicia sesión solo cuando estés listo para agregar al carrito.
@@ -234,7 +253,7 @@ onMounted(() => {
               {{
                 hayBusquedaActiva
                   ? 'Disponibilidad y precio actualizados del catálogo'
-                  : 'Últimas novedades disponibles'
+                  : 'Últimas novedades disponibles (navega por páginas sin extender la vista)'
               }}
             </small>
           </div>
@@ -259,90 +278,102 @@ onMounted(() => {
           {{ errorMessage }}
         </div>
 
-        <!-- Grid grande -->
-        <div v-else-if="librosMostrados.length > 0" class="row g-4">
-          <div
-            v-for="(libro, index) in librosMostrados"
-            :key="libro.id ?? index"
-            class="col-12 col-sm-6 col-md-4 col-xl-3"
-          >
-            <div class="card h-100 border-0 shadow-sm book-grid-card">
-              <div class="book-cover-box position-relative">
-                <img
-                  v-if="mostrarPortada(libro, index)"
-                  :src="libro.portada!.trim()"
-                  :alt="`Portada de ${libro.titulo}`"
-                  class="book-cover-img"
-                  @error="marcarImagenRota(libro, index)"
-                />
-                <div
-                  v-else
-                  class="book-cover-fallback d-flex flex-column align-items-center justify-content-center text-muted"
-                >
-                  <i class="pi pi-book mb-2" style="font-size: 2.2rem"></i>
-                  <small>Sin portada</small>
-                </div>
-
-                <span
-                  class="badge position-absolute top-0 end-0 m-3 px-2 py-1 text-white"
-                  :class="(libro.stock ?? 0) > 0 ? 'bg-success' : 'bg-danger'"
-                >
-                  {{ (libro.stock ?? 0) > 0 ? `Stock: ${libro.stock}` : 'Agotado' }}
-                </span>
-              </div>
-
-              <div class="card-body d-flex flex-column justify-content-between p-4">
-                <div>
-                  <span class="badge book-category-badge mb-2">
-                    {{ libro.categoria?.nombre || 'General' }}
-                  </span>
-                  <h5 class="fw-bold mb-1 book-title" style="color: #4b3049">
-                    {{ libro.titulo }}
-                  </h5>
-                  <p class="text-muted small mb-3">
-                    {{
-                      libro.autor
-                        ? `${libro.autor.nombre} ${libro.autor.apellido}`
-                        : 'Autor no especificado'
-                    }}
-                  </p>
-                </div>
-
-                <div
-                  class="pt-3 border-top d-flex align-items-center justify-content-between gap-2"
-                >
-                  <span class="fw-bold fs-5 text-success">
-                    Bs. {{ Number(libro.precio ?? 0).toFixed(2) }}
-                  </span>
-
-                  <Button
-                    v-if="authStore.isComprador"
-                    :label="
-                      addedId === libro.id
-                        ? 'Agregado'
-                        : (libro.stock ?? 0) > 0
-                          ? 'Agregar'
-                          : 'Sin stock'
-                    "
-                    :icon="addedId === libro.id ? 'pi pi-check' : 'pi pi-shopping-cart'"
-                    size="small"
-                    class="text-white btn-home-primary"
-                    :disabled="(libro.stock ?? 0) <= 0"
-                    @click="handleAgregarCarrito(libro)"
+        <!-- Grid paginado -->
+        <div v-else-if="librosPaginados.length > 0">
+          <div class="row g-4">
+            <div
+              v-for="(libro, index) in librosPaginados"
+              :key="libro.id ?? first + index"
+              class="col-12 col-sm-6 col-md-4 col-xl-3"
+            >
+              <div class="card h-100 border-0 shadow-sm book-grid-card">
+                <div class="book-cover-box position-relative">
+                  <img
+                    v-if="mostrarPortada(libro, first + index)"
+                    :src="libro.portada!.trim()"
+                    :alt="`Portada de ${libro.titulo}`"
+                    class="book-cover-img"
+                    @error="marcarImagenRota(libro, first + index)"
                   />
-
-                  <Button
+                  <div
                     v-else
-                    label="Ver libro"
-                    icon="pi pi-arrow-right"
-                    size="small"
-                    outlined
-                    class="btn-home-outline"
-                    @click="router.push('/libros')"
-                  />
+                    class="book-cover-fallback d-flex flex-column align-items-center justify-content-center text-muted"
+                  >
+                    <i class="pi pi-book mb-2" style="font-size: 2.2rem"></i>
+                    <small>Sin portada</small>
+                  </div>
+
+                  <span
+                    class="badge position-absolute top-0 end-0 m-3 px-2 py-1 text-white"
+                    :class="(libro.stock ?? 0) > 0 ? 'bg-success' : 'bg-danger'"
+                  >
+                    {{ (libro.stock ?? 0) > 0 ? `Stock: ${libro.stock}` : 'Agotado' }}
+                  </span>
+                </div>
+
+                <div class="card-body d-flex flex-column justify-content-between p-4">
+                  <div>
+                    <span class="badge book-category-badge mb-2">
+                      {{ libro.categoria?.nombre || 'General' }}
+                    </span>
+                    <h5 class="fw-bold mb-1 book-title" style="color: #4b3049">
+                      {{ libro.titulo }}
+                    </h5>
+                    <p class="text-muted small mb-3">
+                      {{
+                        libro.autor
+                          ? `${libro.autor.nombre} ${libro.autor.apellido}`
+                          : 'Autor no especificado'
+                      }}
+                    </p>
+                  </div>
+
+                  <div
+                    class="pt-3 border-top d-flex align-items-center justify-content-between gap-2"
+                  >
+                    <span class="fw-bold fs-5 text-success">
+                      Bs. {{ Number(libro.precio ?? 0).toFixed(2) }}
+                    </span>
+
+                    <Button
+                      v-if="authStore.isComprador"
+                      :label="
+                        addedId === libro.id
+                          ? 'Agregado'
+                          : (libro.stock ?? 0) > 0
+                            ? 'Agregar'
+                            : 'Sin stock'
+                      "
+                      :icon="addedId === libro.id ? 'pi pi-check' : 'pi pi-shopping-cart'"
+                      size="small"
+                      class="text-white btn-home-primary"
+                      :disabled="(libro.stock ?? 0) <= 0"
+                      @click="handleAgregarCarrito(libro)"
+                    />
+
+                    <Button
+                      v-else
+                      label="Ver libro"
+                      icon="pi pi-arrow-right"
+                      size="small"
+                      outlined
+                      class="btn-home-outline"
+                      @click="router.push('/libros')"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
+          </div>
+
+          <div class="mt-4 rounded shadow-sm overflow-hidden">
+            <Paginator
+              v-model:first="first"
+              v-model:rows="rows"
+              :totalRecords="librosMostrados.length"
+              :rowsPerPageOptions="[4, 8, 12]"
+              template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
+            />
           </div>
         </div>
 
@@ -379,6 +410,71 @@ onMounted(() => {
 .home-search-card {
   border-radius: 12px;
   border-left: 4px solid #4b3049 !important;
+}
+
+:deep(.p-inputtext) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #d5c6ce !important;
+  border-radius: 8px;
+}
+
+:deep(.p-inputtext::placeholder) {
+  color: #6c586a !important;
+  opacity: 1;
+}
+
+:deep(.p-inputtext:enabled:hover) {
+  border-color: #b08ead !important;
+}
+
+:deep(.p-inputtext:enabled:focus) {
+  border-color: #4b3049 !important;
+  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18) !important;
+}
+
+:deep(.p-paginator) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #e6dce3 !important;
+  border-radius: 10px;
+  padding: 0.65rem 1rem;
+}
+
+:deep(.p-paginator-page),
+:deep(.p-paginator-first),
+:deep(.p-paginator-prev),
+:deep(.p-paginator-next),
+:deep(.p-paginator-last) {
+  color: #4b3049 !important;
+  border-radius: 8px;
+  min-width: 2.25rem;
+  height: 2.25rem;
+}
+
+:deep(.p-paginator-page:not(.p-disabled):hover),
+:deep(.p-paginator-first:not(.p-disabled):hover),
+:deep(.p-paginator-prev:not(.p-disabled):hover),
+:deep(.p-paginator-next:not(.p-disabled):hover),
+:deep(.p-paginator-last:not(.p-disabled):hover) {
+  background-color: #f4edf3 !important;
+  color: #4b3049 !important;
+}
+
+:deep(.p-paginator-page.p-paginator-page-selected) {
+  background-color: #4b3049 !important;
+  color: #ffffff !important;
+}
+
+:deep(.p-paginator .p-select) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #d5c6ce !important;
+  border-radius: 8px;
+}
+
+:deep(.p-paginator .p-select-label) {
+  color: #2b2126 !important;
 }
 
 .book-grid-card {

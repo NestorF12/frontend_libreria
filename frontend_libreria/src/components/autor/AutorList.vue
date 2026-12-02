@@ -3,9 +3,17 @@ import { ref, computed, watch, onMounted } from 'vue'
 import http from '@/plugins/axios'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
+import Paginator from 'primevue/paginator'
 import Select from 'primevue/select'
 import type { Autor } from '@/models/autor'
 import { useAuthStore } from '@/stores/index'
+
+type OrdenAlfabetico = 'nombre_asc' | 'nombre_desc' | 'apellido_asc' | 'apellido_desc'
+
+interface OpcionOrden {
+  label: string
+  value: OrdenAlfabetico
+}
 
 const ENDPOINT = 'autores'
 const autores = ref<Autor[]>([])
@@ -14,26 +22,96 @@ const loading = ref<boolean>(true)
 const errorMessage = ref<string | null>(null)
 const authStore = useAuthStore()
 
-// Por defecto en 'Italiana' (puedes cambiar a 'Todas' o elegir otra en el select)
-const nacionalidadSeleccionada = ref<string>('Italiana')
+// null muestra el placeholder "Nacionalidad"; 'Todas' en el select restablece el filtro
+const nacionalidadSeleccionada = ref<string | null>(null)
 const buscarAutor = ref<string>('')
+const ordenSeleccionado = ref<OrdenAlfabetico>('nombre_asc')
+
+const opcionesOrden: OpcionOrden[] = [
+  { label: 'Nombre (A - Z)', value: 'nombre_asc' },
+  { label: 'Nombre (Z - A)', value: 'nombre_desc' },
+  { label: 'Apellido (A - Z)', value: 'apellido_asc' },
+  { label: 'Apellido (Z - A)', value: 'apellido_desc' },
+]
+
+// Paginación compacta para evitar extensión vertical
+const first = ref<number>(0)
+const rows = ref<number>(8)
+
+function limpiarTexto(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+}
+
+function capitalizar(texto: string): string {
+  if (!texto) return ''
+  return texto.charAt(0).toUpperCase() + texto.slice(1)
+}
+
+// Clave base sin género: agrupa cualquier par/variante de género (existente o nueva)
+function claveGeneroLibre(raw?: string | null): string {
+  const limpio = limpiarTexto(raw ?? '')
+  if (!limpio) return ''
+  if (limpio === 'todas') return 'todas'
+
+  let base = limpio.replace(/(os|as)$/, '').replace(/(eses|ases|oses)$/, 'es')
+  if (base.length > 2) {
+    base = base.replace(/[oa]$/, '')
+  }
+  return base
+}
+
+// Etiqueta visible neutra para el Select (agrupa ambos géneros en una sola opción)
+function etiquetaNeutroNacionalidad(raw?: string | null): string {
+  const limpio = limpiarTexto(raw ?? '')
+  if (!limpio) return ''
+  if (limpio === 'todas') return 'Todas'
+
+  const sinPlural = limpio.replace(/(os|as)$/, '')
+  if (/(o|a)$/.test(sinPlural) && sinPlural.length > 2) {
+    return capitalizar(sinPlural.replace(/[oa]$/, 'a'))
+  }
+  if (/(eses|ases)$/.test(limpio) && limpio.length > 4) {
+    return capitalizar(limpio.replace(/(eses|ases)$/, 'esa'))
+  }
+  return capitalizar(sinPlural)
+}
 
 const opcionesNacionalidad = computed<string[]>(() => {
-  const base = ['Italiana', 'Boliviana', 'Argentina', 'Colombiana', 'Española', 'Peruana']
-  const desdeAutores = autores.value
-    .map((a) => (a.nacionalidad ?? '').trim())
-    .filter((nac): nac is string => nac.length > 0)
+  const mapaGrupos = new Map<string, string>()
 
-  const unicos = new Set<string>(['Todas', ...base, ...desdeAutores])
-  return Array.from(unicos)
+  for (const autor of autores.value) {
+    const clave = claveGeneroLibre(autor.nacionalidad)
+    if (!clave) continue
+    if (!mapaGrupos.has(clave)) {
+      mapaGrupos.set(clave, etiquetaNeutroNacionalidad(autor.nacionalidad))
+    }
+  }
+
+  const ordenadas = Array.from(mapaGrupos.values()).sort((a, b) =>
+    a.localeCompare(b, 'es', { sensitivity: 'base' }),
+  )
+
+  return ['Todas', ...ordenadas]
 })
 
-// 1. Filtra primero por nacionalidad (ej. solo autores italianos)
-const autoresPorNacionalidad = computed<Autor[]>(() => {
-  const nac = nacionalidadSeleccionada.value.trim().toLowerCase()
-  if (!nac || nac === 'todas') return autores.value
+const tieneNacionalidadActiva = computed<boolean>(() => {
+  return Boolean(
+    nacionalidadSeleccionada.value && limpiarTexto(nacionalidadSeleccionada.value) !== 'todas',
+  )
+})
 
-  return autores.value.filter((autor) => (autor.nacionalidad ?? '').trim().toLowerCase() === nac)
+// 1. Filtra por nacionalidad trayendo ambos géneros (existentes y nuevas)
+const autoresPorNacionalidad = computed<Autor[]>(() => {
+  if (!tieneNacionalidadActiva.value) return autores.value
+
+  const claveFiltro = claveGeneroLibre(nacionalidadSeleccionada.value)
+  if (!claveFiltro || claveFiltro === 'todas') return autores.value
+
+  return autores.value.filter((autor) => claveGeneroLibre(autor.nacionalidad) === claveFiltro)
 })
 
 // 2. Busca únicamente dentro de los autores ya filtrados por nacionalidad
@@ -49,28 +127,75 @@ const autoresFiltrados = computed<Autor[]>(() => {
   })
 })
 
-// 3. Detecta cuando se busca un nombre/apellido que no existe en esa nacionalidad
+// 3. Ordena alfabéticamente por nombre o apellido
+const autoresOrdenados = computed<Autor[]>(() => {
+  const lista = [...autoresFiltrados.value]
+  const comparar = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base' })
+
+  return lista.sort((a, b) => {
+    const nombreA = (a.nombre ?? '').trim()
+    const nombreB = (b.nombre ?? '').trim()
+    const apellidoA = (a.apellido ?? '').trim()
+    const apellidoB = (b.apellido ?? '').trim()
+
+    switch (ordenSeleccionado.value) {
+      case 'nombre_desc':
+        return comparar(nombreB, nombreA) || comparar(apellidoB, apellidoA)
+      case 'apellido_asc':
+        return comparar(apellidoA, apellidoB) || comparar(nombreA, nombreB)
+      case 'apellido_desc':
+        return comparar(apellidoB, apellidoA) || comparar(nombreB, nombreA)
+      case 'nombre_asc':
+      default:
+        return comparar(nombreA, nombreB) || comparar(apellidoA, apellidoB)
+    }
+  })
+})
+
+const autoresPaginados = computed<Autor[]>(() => {
+  return autoresOrdenados.value.slice(first.value, first.value + rows.value)
+})
+
+// 4. Detecta cuando se busca un nombre/apellido que no existe en esa nacionalidad
 const autorNoEncontrado = computed<boolean>(() => {
-  return buscarAutor.value.trim().length > 0 && autoresFiltrados.value.length === 0
+  return buscarAutor.value.trim().length > 0 && autoresOrdenados.value.length === 0
 })
 
 function limpiarBusqueda() {
   buscarAutor.value = ''
+  first.value = 0
 }
 
 function resetearFiltros() {
-  nacionalidadSeleccionada.value = 'Todas'
+  nacionalidadSeleccionada.value = null
   buscarAutor.value = ''
+  ordenSeleccionado.value = 'nombre_asc'
+  first.value = 0
 }
 
-watch(nacionalidadSeleccionada, () => {
+watch(nacionalidadSeleccionada, (nuevoValor) => {
+  if (nuevoValor && limpiarTexto(nuevoValor) === 'todas') {
+    nacionalidadSeleccionada.value = null
+  }
   buscarAutor.value = ''
+  first.value = 0
+})
+
+watch([buscarAutor, ordenSeleccionado], () => {
+  first.value = 0
+})
+
+watch(autoresOrdenados, (lista) => {
+  if (first.value >= lista.length && lista.length > 0) {
+    first.value = 0
+  }
 })
 
 async function obtenerLista() {
   try {
     loading.value = true
     errorMessage.value = null
+    first.value = 0
     const response = await http.get(ENDPOINT)
 
     if (Array.isArray(response.data)) {
@@ -128,9 +253,9 @@ defineExpose({ obtenerLista })
         />
       </div>
 
-      <!-- Barra de filtro por nacionalidad y buscador acotado -->
+      <!-- Barra de filtro por nacionalidad, orden alfabético y buscador acotado -->
       <div
-        class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-4 py-3 border-bottom search-bar-box"
+        class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-3 border-bottom search-bar-box"
       >
         <div class="d-flex flex-wrap gap-2 flex-grow-1 align-items-center">
           <Select
@@ -138,13 +263,27 @@ defineExpose({ obtenerLista })
             :options="opcionesNacionalidad"
             filter
             placeholder="Nacionalidad"
+            filterPlaceholder="Buscar nacionalidad..."
             class="filtro-nacionalidad"
           />
 
-          <div class="d-flex gap-2 flex-grow-1" style="max-width: 420px">
+          <Select
+            v-model="ordenSeleccionado"
+            :options="opcionesOrden"
+            optionLabel="label"
+            optionValue="value"
+            placeholder="Ordenar por..."
+            class="filtro-orden"
+          />
+
+          <div class="d-flex gap-2 flex-grow-1" style="min-width: 200px; max-width: 380px">
             <InputText
               v-model="buscarAutor"
-              :placeholder="`Buscar autor (${nacionalidadSeleccionada}) por nombre o apellido...`"
+              :placeholder="
+                tieneNacionalidadActiva
+                  ? `Buscar autor (${nacionalidadSeleccionada}) por nombre o apellido...`
+                  : 'Buscar autor por nombre o apellido...'
+              "
               class="w-100"
             />
             <Button
@@ -158,7 +297,7 @@ defineExpose({ obtenerLista })
           </div>
 
           <Button
-            v-if="nacionalidadSeleccionada !== 'Todas' || buscarAutor"
+            v-if="tieneNacionalidadActiva || buscarAutor || ordenSeleccionado !== 'nombre_asc'"
             label="Mostrar todos"
             icon="pi pi-filter-slash"
             size="small"
@@ -168,10 +307,10 @@ defineExpose({ obtenerLista })
           />
         </div>
 
-        <small class="text-muted">
-          Mostrando <strong>{{ autoresFiltrados.length }}</strong> de
-          <strong>{{ autoresPorNacionalidad.length }}</strong>
-          {{ nacionalidadSeleccionada !== 'Todas' ? `(${nacionalidadSeleccionada})` : 'autor(es)' }}
+        <small class="text-muted text-nowrap">
+          Mostrando <strong>{{ autoresPaginados.length }}</strong> de
+          <strong>{{ autoresOrdenados.length }}</strong>
+          {{ tieneNacionalidadActiva ? `(${nacionalidadSeleccionada})` : 'autor(es)' }}
         </small>
       </div>
 
@@ -194,21 +333,21 @@ defineExpose({ obtenerLista })
           {{ errorMessage }}
         </div>
 
-        <div v-else class="w-100">
+        <div v-else class="w-100 table-scroll-mobile">
           <table class="table table-hover align-middle mb-0 custom-table">
             <thead>
               <tr>
-                <th>N°</th>
+                <th class="col-num">N°</th>
                 <th>Nombre</th>
                 <th>Apellido</th>
                 <th>Nacionalidad</th>
-                <th v-if="authStore.isVendedor" class="text-center">Acciones</th>
+                <th v-if="authStore.isVendedor" class="text-center col-acciones">Acciones</th>
               </tr>
             </thead>
             <tbody>
-              <template v-if="autoresFiltrados && autoresFiltrados.length > 0">
-                <tr v-for="(autor, index) in autoresFiltrados" :key="autor.id || index">
-                  <td>{{ index + 1 }}</td>
+              <template v-if="autoresPaginados && autoresPaginados.length > 0">
+                <tr v-for="(autor, index) in autoresPaginados" :key="autor.id || first + index">
+                  <td>{{ first + index + 1 }}</td>
                   <td class="fw-bold" style="color: #4b3049">{{ autor.nombre }}</td>
                   <td>{{ autor.apellido }}</td>
                   <td>{{ autor.nacionalidad || 'No especificada' }}</td>
@@ -233,7 +372,7 @@ defineExpose({ obtenerLista })
               <tr v-else>
                 <td :colspan="authStore.isVendedor ? 5 : 4" class="text-center text-muted py-4">
                   <template v-if="autorNoEncontrado"> Autor no encontrado </template>
-                  <template v-else-if="nacionalidadSeleccionada !== 'Todas'">
+                  <template v-else-if="tieneNacionalidadActiva">
                     No hay autores registrados con la nacionalidad "{{ nacionalidadSeleccionada }}".
                   </template>
                   <template v-else> No hay registros disponibles. </template>
@@ -241,6 +380,15 @@ defineExpose({ obtenerLista })
               </tr>
             </tbody>
           </table>
+
+          <Paginator
+            v-if="autoresOrdenados.length > 0"
+            v-model:first="first"
+            v-model:rows="rows"
+            :totalRecords="autoresOrdenados.length"
+            :rowsPerPageOptions="[5, 8, 10, 15]"
+            template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
+          />
         </div>
       </div>
     </div>
@@ -265,45 +413,121 @@ defineExpose({ obtenerLista })
   min-width: 175px;
 }
 
-:deep(.p-select) {
-  background-color: #ffffff;
-  color: #2b2126;
-  border: 1px solid #d5c6ce;
+.filtro-orden {
+  min-width: 185px;
+}
+
+:deep(.p-inputtext) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #d5c6ce !important;
   border-radius: 8px;
 }
 
+:deep(.p-inputtext::placeholder) {
+  color: #6c586a !important;
+  opacity: 1;
+}
+
+:deep(.p-inputtext:enabled:hover) {
+  border-color: #b08ead !important;
+}
+
+:deep(.p-inputtext:enabled:focus) {
+  border-color: #4b3049 !important;
+  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18) !important;
+}
+
+:deep(.p-select) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #d5c6ce !important;
+  border-radius: 8px;
+}
+
+:deep(.p-select-label) {
+  color: #2b2126 !important;
+}
+
+:deep(.p-select-label.p-placeholder) {
+  color: #6c586a !important;
+}
+
+:deep(.p-select-dropdown) {
+  color: #4b3049 !important;
+}
+
 :deep(.p-select:not(.p-disabled):hover) {
-  border-color: #b08ead;
+  border-color: #b08ead !important;
 }
 
 :deep(.p-select.p-focus),
 :deep(.p-select.p-open) {
-  border-color: #4b3049;
-  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18);
+  border-color: #4b3049 !important;
+  box-shadow: 0 0 0 0.16rem rgba(75, 48, 73, 0.18) !important;
 }
 
 :deep(.p-select-overlay) {
-  background-color: #ffffff;
-  color: #2b2126;
-  border: 1px solid #dfd0d8;
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #dfd0d8 !important;
   border-radius: 10px;
   box-shadow: 0 10px 25px rgba(45, 20, 32, 0.14);
 }
 
+:deep(.p-select-filter) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  border: 1px solid #d5c6ce !important;
+}
+
 :deep(.p-select-option) {
-  color: #2b2126;
+  color: #2b2126 !important;
   border-radius: 6px;
   margin: 2px 6px;
 }
 
 :deep(.p-select-option:not(.p-disabled):hover) {
-  background-color: #f4edf3;
-  color: #4b3049;
+  background-color: #f4edf3 !important;
+  color: #4b3049 !important;
 }
 
 :deep(.p-select-option.p-select-option-selected) {
-  background-color: #4b3049;
-  color: #ffffff;
+  background-color: #4b3049 !important;
+  color: #ffffff !important;
+}
+
+:deep(.p-paginator) {
+  background-color: #faf7fa !important;
+  color: #2b2126 !important;
+  border-top: 1px solid #e6dce3 !important;
+  border-radius: 0 0 8px 8px;
+  padding: 0.65rem 1rem;
+}
+
+:deep(.p-paginator-page),
+:deep(.p-paginator-first),
+:deep(.p-paginator-prev),
+:deep(.p-paginator-next),
+:deep(.p-paginator-last) {
+  color: #4b3049 !important;
+  border-radius: 8px;
+  min-width: 2.25rem;
+  height: 2.25rem;
+}
+
+:deep(.p-paginator-page:not(.p-disabled):hover),
+:deep(.p-paginator-first:not(.p-disabled):hover),
+:deep(.p-paginator-prev:not(.p-disabled):hover),
+:deep(.p-paginator-next:not(.p-disabled):hover),
+:deep(.p-paginator-last:not(.p-disabled):hover) {
+  background-color: #f4edf3 !important;
+  color: #4b3049 !important;
+}
+
+:deep(.p-paginator-page.p-paginator-page-selected) {
+  background-color: #4b3049 !important;
+  color: #ffffff !important;
 }
 
 .btn-reset-filter {
@@ -326,6 +550,42 @@ defineExpose({ obtenerLista })
 
 .custom-spinner {
   color: #b08ead;
+}
+
+.custom-table {
+  table-layout: auto;
+  width: 100%;
+}
+
+.custom-table th,
+.custom-table td {
+  padding: 0.6rem 0.75rem;
+  font-size: 0.9rem;
+  vertical-align: middle;
+}
+
+.col-num {
+  width: 52px;
+}
+
+.col-acciones {
+  width: 120px;
+}
+
+.table-scroll-mobile {
+  width: 100%;
+  overflow-x: visible;
+}
+
+@media (max-width: 767.98px) {
+  .table-scroll-mobile {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .table-scroll-mobile .custom-table {
+    min-width: 520px;
+  }
 }
 
 .custom-table thead th {
