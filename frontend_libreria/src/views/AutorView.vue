@@ -1,94 +1,16 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
-import http from '@/plugins/axios'
+import { ref, onMounted } from 'vue'
 import AutorList from '@/components/autor/AutorList.vue'
 import AutorForm from '@/components/autor/AutorForm.vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
-import Select from 'primevue/select'
 import { useAuthStore } from '@/stores/index'
 import type { Autor } from '@/models/autor'
-
-const ENDPOINT = 'autores'
 
 const mostrarDialog = ref(false)
 const autorListRef = ref<InstanceType<typeof AutorList> | null>(null)
 const autorEdit = ref<Autor | null>(null)
 const authStore = useAuthStore()
-
-const autores = ref<Autor[]>([])
-const nacionalidadFiltro = ref<string>('Italiana')
-const autorSeleccionadoId = ref<number | undefined>(undefined)
-const textoBusquedaAutor = ref<string>('')
-
-const opcionesNacionalidad = computed<string[]>(() => {
-  const base = ['Italiana', 'Boliviana', 'Argentina', 'Colombiana', 'Española', 'Peruana']
-  const desdeLista = autores.value
-    .map((a) => (a.nacionalidad ?? '').trim())
-    .filter((nac): nac is string => nac.length > 0)
-
-  const unicos = new Set<string>(['Todas', ...base, ...desdeLista])
-  return Array.from(unicos)
-})
-
-const autoresPorNacionalidad = computed<Autor[]>(() => {
-  const nac = nacionalidadFiltro.value.trim().toLowerCase()
-  if (!nac || nac === 'todas') return autores.value
-
-  return autores.value.filter((autor) => (autor.nacionalidad ?? '').trim().toLowerCase() === nac)
-})
-
-const autoresFiltrados = computed<Autor[]>(() => {
-  const consulta = textoBusquedaAutor.value.trim().toLowerCase()
-  if (!consulta) return autoresPorNacionalidad.value
-
-  return autoresPorNacionalidad.value.filter((autor) => {
-    const nombreCompleto = `${autor.nombre ?? ''} ${autor.apellido ?? ''}`.trim().toLowerCase()
-    return nombreCompleto.includes(consulta)
-  })
-})
-
-const autorNoEncontrado = computed<boolean>(() => {
-  return textoBusquedaAutor.value.trim().length > 0 && autoresFiltrados.value.length === 0
-})
-
-function onFilterAutor(event: { value?: string }) {
-  textoBusquedaAutor.value = event?.value ?? ''
-}
-
-function limpiarFiltrosAutor() {
-  nacionalidadFiltro.value = 'Todas'
-  autorSeleccionadoId.value = undefined
-  textoBusquedaAutor.value = ''
-}
-
-watch(nacionalidadFiltro, () => {
-  textoBusquedaAutor.value = ''
-  if (autorSeleccionadoId.value !== undefined) {
-    const siguePresente = autoresPorNacionalidad.value.some(
-      (a) => a.id === autorSeleccionadoId.value,
-    )
-    if (!siguePresente) {
-      autorSeleccionadoId.value = undefined
-    }
-  }
-})
-
-async function cargarAutores() {
-  try {
-    const res = await http.get(ENDPOINT)
-    const raw = res.data
-    if (Array.isArray(raw)) {
-      autores.value = raw as Autor[]
-    } else if (raw && typeof raw === 'object' && 'data' in raw && Array.isArray(raw.data)) {
-      autores.value = raw.data as Autor[]
-    } else {
-      autores.value = []
-    }
-  } catch (error) {
-    console.error('Error al cargar autores en la vista:', error)
-  }
-}
 
 function handleCreate() {
   if (!authStore.isVendedor) return
@@ -110,19 +32,11 @@ function handleCloseDialog() {
 async function handleGuardar() {
   mostrarDialog.value = false
   autorEdit.value = null
-  await cargarAutores()
-  autorListRef.value?.obtenerLista()
+  await autorListRef.value?.obtenerLista()
 }
 
 onMounted(() => {
-  cargarAutores()
-})
-
-defineExpose({
-  autoresFiltrados,
-  autorNoEncontrado,
-  nacionalidadFiltro,
-  cargarAutores,
+  autorListRef.value?.obtenerLista()
 })
 </script>
 
@@ -163,7 +77,7 @@ defineExpose({
           </div>
         </div>
 
-        <!-- Fila 2: Tabla de registros por debajo a ancho completo (sin scroll) -->
+        <!-- Fila 2: Tabla de registros por debajo a ancho completo -->
         <div class="row">
           <div class="col-12">
             <div class="card border-0 shadow-sm p-4 bg-white rounded">
@@ -171,68 +85,6 @@ defineExpose({
                 class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3 pb-2 border-bottom"
               >
                 <h5 class="fw-bold m-0" style="color: #4b3049">Lista de Registros</h5>
-
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                  <Select
-                    v-model="nacionalidadFiltro"
-                    :options="opcionesNacionalidad"
-                    filter
-                    placeholder="Nacionalidad"
-                    class="filtro-nacionalidad"
-                  />
-
-                  <Select
-                    v-model="autorSeleccionadoId"
-                    :options="autoresPorNacionalidad"
-                    optionLabel="nombre"
-                    optionValue="id"
-                    filter
-                    :filterFields="['nombre', 'apellido']"
-                    :placeholder="`Buscar autor (${nacionalidadFiltro})...`"
-                    filterPlaceholder="Escribir nombre o apellido..."
-                    class="buscador-autor"
-                    @filter="onFilterAutor"
-                  >
-                    <template #option="{ option }">
-                      <span>{{ option.nombre }} {{ option.apellido }}</span>
-                    </template>
-
-                    <template #value="{ value, placeholder }">
-                      <span v-if="value">
-                        {{
-                          (() => {
-                            const found = autoresPorNacionalidad.find((a) => a.id === value)
-                            return found ? `${found.nombre} ${found.apellido}` : value
-                          })()
-                        }}
-                      </span>
-                      <span v-else>{{ placeholder }}</span>
-                    </template>
-
-                    <template #emptyfilter>
-                      <div class="p-2 text-danger small fw-semibold">Autor no encontrado</div>
-                    </template>
-
-                    <template #empty>
-                      <div class="p-2 text-muted small">
-                        No hay autores con la nacionalidad {{ nacionalidadFiltro }}.
-                      </div>
-                    </template>
-                  </Select>
-
-                  <Button
-                    type="button"
-                    label="Limpiar"
-                    icon="pi pi-filter-slash"
-                    size="small"
-                    text
-                    @click="limpiarFiltrosAutor"
-                  />
-                </div>
-              </div>
-
-              <div v-if="autorNoEncontrado" class="alert alert-warning py-2 px-3 mb-3" role="alert">
-                Autor no encontrado
               </div>
 
               <!-- Componente Lista con todo el ancho disponible -->
@@ -250,15 +102,14 @@ defineExpose({
       v-if="authStore.isVendedor"
       v-model:visible="mostrarDialog"
       :header="autorEdit ? 'Editar Autor' : 'Crear Nuevo Autor'"
-      :style="{ width: '50vw' }"
-      :breakpoints="{ '960px': '75vw', '641px': '95vw' }"
       modal
+      :style="{ width: '480px', maxWidth: '95vw' }"
+      @hide="handleCloseDialog"
     >
-      <AutorForm :autorEdit="autorEdit" @saved="handleGuardar" @close="handleCloseDialog" />
+      <AutorForm :autor-edit="autorEdit" @saved="handleGuardar" @close="handleCloseDialog" />
     </Dialog>
   </div>
 </template>
-
 <style scoped>
 .btn-custom-pillomart {
   background-color: #b08ead !important;
