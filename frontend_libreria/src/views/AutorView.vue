@@ -110,6 +110,7 @@ onMounted(() => {
     </Dialog>
   </div>
 </template>
+
 <style scoped>
 .btn-custom-pillomart {
   background-color: #b08ead !important;
@@ -120,64 +121,6 @@ onMounted(() => {
 .btn-custom-pillomart:hover {
   background-color: #4b3049 !important;
   border-color: #4b3049 !important;
-}
-
-.filtro-nacionalidad {
-  min-width: 170px;
-}
-
-.buscador-autor {
-  min-width: 240px;
-}
-
-:deep(.p-select) {
-  background-color: #ffffff;
-  color: #2b2126;
-  border: 1px solid #d5c6ce;
-  border-radius: 8px;
-}
-
-:deep(.p-select:not(.p-disabled):hover) {
-  border-color: #8c5872;
-}
-
-:deep(.p-select.p-focus),
-:deep(.p-select.p-open) {
-  border-color: #532a3e;
-  box-shadow: 0 0 0 0.18rem rgba(83, 42, 62, 0.18);
-}
-
-:deep(.p-select-overlay) {
-  background-color: #ffffff;
-  color: #2b2126;
-  border: 1px solid #dfd0d8;
-  border-radius: 10px;
-  box-shadow: 0 10px 25px rgba(45, 20, 32, 0.14);
-}
-
-:deep(.p-select-option) {
-  color: #2b2126;
-  border-radius: 6px;
-  margin: 2px 6px;
-}
-
-:deep(.p-select-option:not(.p-disabled):hover) {
-  background-color: #f5ebf0;
-  color: #4a2538;
-}
-
-:deep(.p-select-option.p-select-option-selected) {
-  background-color: #532a3e;
-  color: #ffffff;
-}
-
-:deep(.p-button.p-button-text) {
-  color: #4b3049;
-}
-
-:deep(.p-button.p-button-text:not(:disabled):hover) {
-  background-color: #f5ebf0;
-  color: #351827;
 }
 
 .table-wrapper :deep(.p-datatable-wrapper) {
