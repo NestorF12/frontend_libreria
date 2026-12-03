@@ -133,9 +133,9 @@ const comentarioTexto = ref<string>('')
 const libroFiltro = ref<string>('Todos')
 const ordenCalificacion = ref<OrdenCalificacion>('recientes')
 
-// Paginación compacta para evitar extensión vertical
+// Paginación en cuadrícula (múltiplo cómodo para 2 y 3 columnas)
 const first = ref<number>(0)
-const rows = ref<number>(4)
+const rows = ref<number>(6)
 
 const opcionesOrden: OpcionOrden[] = [
   { label: 'Orden: Más recientes', value: 'recientes' },
@@ -897,35 +897,44 @@ defineExpose({ cargarDatos })
       </div>
     </div>
 
-    <!-- Listado paginado en formato de bloques/tarjetas -->
-    <div v-else-if="opinionesPaginadas.length > 0" class="d-flex flex-column gap-3">
-      <article
-        v-for="(op, index) in opinionesPaginadas"
-        :key="op.id ?? first + index"
-        class="opinion-card p-4"
-      >
-        <div class="opinion-libro">Acerca de {{ obtenerNombreLibro(op) }}</div>
-        <div class="opinion-editorial">de la editorial {{ obtenerNombreEditorial(op) }}</div>
-        <div class="opinion-meta">de {{ obtenerNombreUsuario(op) }} {{ formatearFecha(op) }}</div>
-        <div class="opinion-estrellas" :aria-label="`${obtenerEstrellas(op)} de 5 estrellas`">
-          <span
-            v-for="n in 5"
-            :key="n"
-            class="estrella-item"
-            :class="{ 'estrella-llena': n <= obtenerEstrellas(op) }"
-          >
-            ★
-          </span>
+    <!-- Listado paginado en cuadrícula responsiva -->
+    <div v-else-if="opinionesPaginadas.length > 0">
+      <div class="row g-3 g-md-4">
+        <div
+          v-for="(op, index) in opinionesPaginadas"
+          :key="op.id ?? first + index"
+          class="col-12 col-md-6 col-xl-4 d-flex"
+        >
+          <article class="opinion-card w-100 h-100 p-4 d-flex flex-column justify-content-between">
+            <div>
+              <div class="opinion-libro">Acerca de {{ obtenerNombreLibro(op) }}</div>
+              <div class="opinion-editorial">de la editorial {{ obtenerNombreEditorial(op) }}</div>
+              <div class="opinion-meta">
+                de {{ obtenerNombreUsuario(op) }} {{ formatearFecha(op) }}
+              </div>
+              <div class="opinion-estrellas" :aria-label="`${obtenerEstrellas(op)} de 5 estrellas`">
+                <span
+                  v-for="n in 5"
+                  :key="n"
+                  class="estrella-item"
+                  :class="{ 'estrella-llena': n <= obtenerEstrellas(op) }"
+                >
+                  ★
+                </span>
+              </div>
+              <p class="opinion-comentario mb-0">{{ op.comentario }}</p>
+            </div>
+          </article>
         </div>
-        <p class="opinion-comentario mb-0">{{ op.comentario }}</p>
-      </article>
+      </div>
 
       <Paginator
         v-model:first="first"
         v-model:rows="rows"
         :totalRecords="opinionesFiltradas.length"
-        :rowsPerPageOptions="[4, 6, 10]"
+        :rowsPerPageOptions="[6, 9, 12]"
         template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown"
+        class="mt-4"
       />
     </div>
 
@@ -1012,9 +1021,19 @@ defineExpose({ cargarDatos })
 .opinion-card {
   background-color: #ffffff;
   border: 1px solid #e6dce3;
-  border-left: 4px solid #4b3049;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(75, 48, 73, 0.05);
+  border-top: 4px solid #4b3049;
+  border-radius: 10px;
+  box-shadow: 0 3px 10px rgba(75, 48, 73, 0.06);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.opinion-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(75, 48, 73, 0.1);
+  border-color: #d5c1d3;
 }
 
 .opinion-libro {
@@ -1148,7 +1167,7 @@ defineExpose({ cargarDatos })
 }
 
 :deep(.p-paginator) {
-  background-color: #ffffff !important;
+  background-color: #faf7fa !important;
   color: #2b2126 !important;
   border: 1px solid #e6dce3 !important;
   border-radius: 8px;
