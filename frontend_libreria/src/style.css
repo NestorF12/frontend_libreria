@@ -1,3 +1,73 @@
+/* =========================================================
+   CENTRADO DE TEXTOS EN TARJETAS - MAGNABOOKS
+   ========================================================= */
+
+.card,
+.book-grid-card,
+.subform-card {
+  text-align: center;
+}
+
+.card .card-header:not(.d-flex),
+.card .card-body:not(.d-flex),
+.card .card-footer:not(.d-flex),
+.book-grid-card .card-body:not(.d-flex),
+.subform-card:not(.d-flex) {
+  text-align: center;
+}
+
+.card h1,
+.card h2,
+.card h3,
+.card h4,
+.card h5,
+.card h6,
+.card p,
+.card span:not(.badge),
+.card small,
+.card label,
+.card .form-label,
+.book-grid-card h1,
+.book-grid-card h2,
+.book-grid-card h3,
+.book-grid-card h4,
+.book-grid-card h5,
+.book-grid-card h6,
+.book-grid-card p,
+.book-grid-card small,
+.subform-card h1,
+.subform-card h2,
+.subform-card h3,
+.subform-card h4,
+.subform-card h5,
+.subform-card h6,
+.subform-card p,
+.subform-card small,
+.subform-card label {
+  text-align: center !important;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Mantiene centrados los textos dentro de contenedores flexibles sin desalinear botones/acciones */
+.card .d-flex > h1,
+.card .d-flex > h2,
+.card .d-flex > h3,
+.card .d-flex > h4,
+.card .d-flex > h5,
+.card .d-flex > h6,
+.card .d-flex > p,
+.card .d-flex > small,
+.card .d-flex > span:not(.badge):not(.pi) {
+  text-align: center !important;
+}
+
+/* Evita que las tablas dentro de tarjetas hereden centrado forzado en todas sus celdas */
+.card table th,
+.card table td {
+  text-align: inherit;
+}
+
 :root {
   --magna-primary: #4b3049;
   --magna-secondary: #7a5277;
