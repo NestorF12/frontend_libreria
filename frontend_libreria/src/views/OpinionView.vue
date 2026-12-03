@@ -13,7 +13,7 @@ const opinionEdit = ref<Opinion | null>(null)
 const authStore = useAuthStore()
 
 function handleCreate() {
-  if (!authStore.token) return
+  if (!authStore.token || !authStore.isComprador) return
   opinionEdit.value = null
   mostrarDialog.value = true
 }
@@ -54,7 +54,7 @@ function handleGuardar() {
     <!-- 2. Contenedor principal con ancho completo -->
     <section class="product_list pb-5">
       <div class="container-fluid px-0">
-        <!-- Fila 1: Cabecera y botón Nueva Opinión -->
+        <!-- Fila 1: Cabecera y botón Nueva Opinión (solo comprador) -->
         <div class="row mb-4">
           <div
             class="col-12 d-flex justify-content-between align-items-center bg-white p-3 rounded shadow-sm"
@@ -64,7 +64,7 @@ function handleGuardar() {
             </h4>
 
             <Button
-              v-if="authStore.token"
+              v-if="authStore.token && authStore.isComprador"
               label="Nueva Opinión"
               icon="pi pi-plus"
               class="text-white px-4 py-2 btn-custom-pillomart"
