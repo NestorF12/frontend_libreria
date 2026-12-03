@@ -1,12 +1,7 @@
 <script setup lang="ts">
-import { RouterView } from 'vue-router'
+import HelloWorld from './components/HelloWorld.vue'
 </script>
 
 <template>
-  <!-- App.vue ahora es solo la raíz que renderiza las vistas a través del layout -->
-  <RouterView />
+  <HelloWorld />
 </template>
-
-<style scoped>
-/* No necesitamos estilos aquí, ya que el diseño profesional lo maneja PillloMart y tus Layouts */
-</style>
