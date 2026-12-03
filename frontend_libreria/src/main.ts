@@ -7,7 +7,6 @@ import 'bootstrap/dist/js/bootstrap.bundle.min.js'
 import 'primeicons/primeicons.css'
 import router from './router'
 import './style.css'
-import '../src/views/LibroView.vue'
 import './assets/magna-forms.css'
 import App from './App.vue'
 
@@ -19,6 +18,7 @@ app.use(PrimeVue, {
   theme: {
     preset: Aura,
   },
+  license: import.meta.env.VITE_PRIMEUI_LICENSE,
 })
 
 app.mount('#app')
