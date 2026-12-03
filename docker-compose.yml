@@ -1,0 +1,61 @@
+services:
+  db-magnabooks:
+    image: postgres
+    container_name: db-magnabooks
+    restart: always
+    ports:
+      - "5434:5432"
+    networks:
+      - net-magnabooks
+    environment:
+      POSTGRES_DB: proyecto_libreria
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 123456
+    volumes:
+      - ./pgdata:/var/lib/postgresql/18/docker
+
+  backend-magnabooks:
+    depends_on:
+      - db-magnabooks
+    image: be-magnabooks
+    container_name: api-magnabooks
+    restart: unless-stopped
+    build:
+      context: ./backend_libreria
+    ports:
+      - "3000:3000"
+    networks:
+      - net-magnabooks
+    environment:
+      PORT: 3000
+      DB_HOST: db-magnabooks
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: 123456
+      DB_NAME: proyecto_libreria
+      JWT_TOKEN: S1S257_1nf0
+      JWT_TOKEN_EXPIRATION: 600s
+    volumes:
+      - ./backend_libreria:/usr/src/app
+      - /usr/src/app/node_modules/
+
+  frontend-magnabooks:
+    depends_on:
+      - backend-magnabooks
+    image: fe-magnabooks
+    container_name: app-magnabooks
+    restart: unless-stopped
+    build:
+      context: ./frontend_libreria
+      dockerfile: Dockerfile
+      args:
+        VITE_BASE_URL_ENDPOINT: http://127.0.0.1:3000/api/v1
+    ports:
+      - "85:85"
+    networks:
+      - net-magnabooks
+
+networks:
+  net-magnabooks:
+    name: net-magnabooks
+    driver: bridge

@@ -14,7 +14,7 @@ const props = defineProps<{
 
 const emit = defineEmits(['saved', 'close'])
 
-const nacionalidadesOpciones: string[] = [
+const nacionalidadesBase: string[] = [
   'Boliviana',
   'Argentina',
   'Colombiana',
@@ -34,6 +34,8 @@ const nacionalidadesOpciones: string[] = [
   'Japonesa',
   'Rusa',
 ]
+
+const opcionesNacionalidades = ref<string[]>([...nacionalidadesBase])
 
 const form = ref<{
   id?: number
@@ -58,16 +60,28 @@ function normalizarNacionalidad(valor: unknown): string {
   return ''
 }
 
+function registrarNacionalidadSiNoExiste(nacionalidad: string) {
+  if (!nacionalidad) return
+  const existe = opcionesNacionalidades.value.some(
+    (item) => item.toLowerCase() === nacionalidad.toLowerCase(),
+  )
+  if (!existe) {
+    opcionesNacionalidades.value.unshift(nacionalidad)
+  }
+}
+
 watch(
   () => props.autorEdit,
   (newVal) => {
     errorMessage.value = null
     if (newVal) {
+      const nacActual = normalizarNacionalidad(newVal.nacionalidad)
+      registrarNacionalidadSiNoExiste(nacActual)
       form.value = {
         id: newVal.id,
         nombre: newVal.nombre ?? '',
         apellido: newVal.apellido ?? '',
-        nacionalidad: newVal.nacionalidad ?? '',
+        nacionalidad: nacActual,
       }
     } else {
       form.value = {
@@ -86,6 +100,7 @@ async function guardar() {
     errorMessage.value = null
 
     const nacionalidadLimpia = normalizarNacionalidad(form.value.nacionalidad)
+    registrarNacionalidadSiNoExiste(nacionalidadLimpia)
 
     const payload = {
       nombre: form.value.nombre.trim(),
@@ -145,19 +160,20 @@ async function guardar() {
       />
     </div>
 
-    <!-- Nacionalidad con buscador -->
+    <!-- Nacionalidad editable (permite elegir o escribir una nueva) -->
     <div class="field mb-3">
       <label for="nacionalidad" class="form-label fw-bold">Nacionalidad</label>
       <Select
         id="nacionalidad"
         v-model="form.nacionalidad"
-        :options="nacionalidadesOpciones"
-        filter
+        :options="opcionesNacionalidades"
         editable
-        placeholder="Buscar o escribir nacionalidad"
-        filterPlaceholder="Buscar nacionalidad..."
+        placeholder="Selecciona o escribe una nacionalidad"
         class="w-100"
       />
+      <small class="d-block mt-1 text-light opacity-75">
+        Puedes elegir de la lista o escribir una nueva directamente.
+      </small>
     </div>
 
     <!-- Botones de Acción -->
@@ -256,5 +272,13 @@ async function guardar() {
 :deep(.p-button.p-button-success:not(:disabled):hover) {
   background-color: #351827;
   border-color: #351827;
+}
+
+:deep(.p-select),
+:deep(.p-select-input),
+:deep(.p-inputtext) {
+  background-color: #ffffff !important;
+  color: #2b2126 !important;
+  caret-color: #2b2126 !important;
 }
 </style>

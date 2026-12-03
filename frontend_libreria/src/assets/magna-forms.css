@@ -50,28 +50,30 @@
 .p-fluid .p-inputtext,
 .p-fluid .p-inputnumber-input,
 .p-fluid .p-select,
+.p-fluid .p-select-input,
 .p-fluid .p-multiselect {
   background-color: #ffffff;
   color: #2d1e2b;
+  caret-color: #2d1e2b;
   border: 1px solid #d5c1d3;
   border-radius: 8px;
+  --p-inputtext-color: #2d1e2b;
+  --p-inputtext-background: #ffffff;
+  --p-select-color: #2d1e2b;
+  --p-select-background: #ffffff;
 }
 
-.p-fluid .p-inputtext:hover,
-.p-fluid .p-inputnumber:not(.p-disabled):hover .p-inputnumber-input,
-.p-fluid .p-select:not(.p-disabled):hover,
-.p-fluid .p-multiselect:not(.p-disabled):hover {
-  border-color: #a682a4;
+.p-fluid .p-select-input::placeholder,
+.p-fluid .p-inputtext::placeholder {
+  color: #6c586a;
+  opacity: 1;
 }
 
-.p-fluid .p-inputtext:focus,
-.p-fluid .p-inputnumber-input:focus,
-.p-fluid .p-select.p-focus,
-.p-fluid .p-multiselect.p-focus {
-  border-color: #4b3049;
-  box-shadow: 0 0 0 0.18rem rgba(166, 130, 164, 0.25);
+.p-fluid .p-select-overlay,
+.p-fluid .p-select-option {
+  color: #2d1e2b;
+  --p-select-option-color: #2d1e2b;
 }
-
 /* 5. Botones principales y de texto dentro de formularios */
 .p-fluid .p-button.p-button-text {
   color: #4b3049;
