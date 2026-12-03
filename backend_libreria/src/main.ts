@@ -13,7 +13,9 @@ async function bootstrap() {
 
   const config = new DocumentBuilder()
     .setTitle('API Rest Librería - SIS257')
-    .setDescription('API Rest para la gestión completa de la librería, autores, categorías, editoriales, opiniones y ventas.')
+    .setDescription(
+      'API Rest para la gestión completa de la librería, autores, categorías, editoriales, opiniones y ventas.',
+    )
     .setVersion('1.0')
     .addTag('libros')
     .addTag('autores')
@@ -29,8 +31,8 @@ async function bootstrap() {
   const documentFactory = () => SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api', app, documentFactory);
 
-  const port = process.env.PORT ?? 3000;
-  await app.listen(port);
-  console.log(`Librería corriendo en http://localhost:${port}/api`);
+  const port = Number(process.env.PORT) || 3000;
+  await app.listen(port, '0.0.0.0');
+  console.log(`Librería corriendo en puerto ${port} (/api)`);
 }
 bootstrap();
