@@ -2,8 +2,12 @@ import Axios, { type AxiosInstance } from 'axios'
 import router from '@/router'
 import { useAuthStore } from '@/stores'
 
+const rawBaseUrl =
+  import.meta.env.VITE_BASE_URL_ENDPOINT || 'https://backend-libreria-hk46.onrender.com/api/v1/'
+const baseURL = rawBaseUrl.endsWith('/') ? rawBaseUrl : `${rawBaseUrl}/`
+
 const axios: AxiosInstance = Axios.create({
-  baseURL: import.meta.env.VITE_BASE_URL_ENDPOINT || 'http://localhost:3000/',
+  baseURL,
 })
 
 axios.interceptors.request.use((config) => {

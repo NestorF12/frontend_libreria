@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { isAxiosError } from 'axios'
 import { useAuthStore } from '@/stores'
 
 const router = useRouter()
@@ -9,18 +10,31 @@ const authStore = useAuthStore()
 const email = ref('')
 const clave = ref('')
 const error = ref(false)
+const mensajeError = ref('')
 const cargando = ref(false)
 
 async function onSubmit() {
   error.value = false
+  mensajeError.value = ''
   cargando.value = true
   try {
     const destino = await authStore.login(email.value, clave.value)
     const rutaSegura =
       destino && destino.startsWith('/') && !destino.startsWith('/api') ? destino : '/'
     await router.push(rutaSegura)
-  } catch {
+  } catch (err: unknown) {
     error.value = true
+    if (isAxiosError(err)) {
+      const serverMessage =
+        typeof err.response?.data === 'object' &&
+        err.response?.data !== null &&
+        'message' in err.response.data
+          ? String((err.response.data as { message?: unknown }).message ?? '')
+          : ''
+      mensajeError.value = serverMessage || err.message || 'Correo y/o contraseña incorrectos'
+    } else {
+      mensajeError.value = 'Correo y/o contraseña incorrectos'
+    }
   } finally {
     cargando.value = false
   }
@@ -44,7 +58,7 @@ async function onSubmit() {
       <label class="form-label">Contraseña:</label>
       <input v-model="clave" type="password" class="form-input" placeholder="Contraseña" required />
 
-      <p v-if="error" class="text-danger mt-3">Correo y/o contraseña incorrectos</p>
+      <p v-if="error" class="text-danger mt-3">{{ mensajeError }}</p>
       <button type="submit" class="form-submit" :disabled="cargando">
         {{ cargando ? 'Ingresando...' : 'Ingresar' }}
       </button>
@@ -58,6 +72,7 @@ async function onSubmit() {
     </form>
   </div>
 </template>
+
 <style scoped>
 /* Estilos limpios y profesionales para el formulario */
 .form {
